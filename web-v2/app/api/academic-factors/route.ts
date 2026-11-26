@@ -33,7 +33,7 @@ async function loadPublishedFactors() {
   }
 }
 
-export async function GET(request?: Request) {
+export async function GET(request: Request) {
   if (!cached || Date.now() > expires) {
     try {
       const latest = await loadPublishedFactors();

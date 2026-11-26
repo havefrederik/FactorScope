@@ -1,6 +1,8 @@
 export type StatisticalStock={ticker:string;exposures:number[];specificVariance:number};
 export type FactorProfile={positive:{ticker:string;correlation:number}[];negative:{ticker:string;correlation:number}[]};
-export type StatisticalSnapshot={asOf:string;variant:string;population:string;donorCount:number;loading:string;dates:string[];observedCovariance:number[][];stockFactorCovariance:number[][];factorVariances:number[];covariance:number[][];stocks:StatisticalStock[];profiles:FactorProfile[]};
+export const conventionalFactorNames=['Market − RF','Size (SMB)','Value (HML)','Profitability (RMW)','Investment (CMA)','Momentum (Mom)'] as const;
+export type ConventionalRelationships={startDate:string;endDate:string;observations:number;source:string;names:string[];correlations:(number|null)[][]};
+export type StatisticalSnapshot={asOf:string;variant:string;population:string;donorCount:number;loading:string;dates:string[];observedCovariance:number[][];stockFactorCovariance:number[][];factorVariances:number[];covariance:number[][];stocks:StatisticalStock[];profiles:FactorProfile[];conventional?:ConventionalRelationships};
 export type StatisticalHistory={variant:string;loading:string;basket:string;points:{date:string;nHoldings:number;correlations:number[];risk:number[];volatility:number}[]};
 export type AiCoveragePoint={date:string;tickers:string[]};
 export type StatisticalBundle={schemaVersion:2;title:string;source:string;dataThrough:string;sourceHash:string;historyDates?:string[];aiCoverage?:AiCoveragePoint[];universeNote:string;aiBasket:string[];snapshots:StatisticalSnapshot[];histories:StatisticalHistory[]};
@@ -17,6 +19,9 @@ export function parseStatisticalBundle(input:unknown):StatisticalBundle{
  for(const s of b.snapshots){
   if(!s||!date(s.asOf)||s.asOf>b.dataThrough||!['REFERENCE','ONE_YEAR_EQUAL'].includes(s.variant)||s.loading!=='EW63'||!Number.isInteger(s.donorCount)||s.donorCount<21||typeof s.population!=='string'||!dates(s.dates,250)||s.dates.at(-1)!==s.asOf||!Array.isArray(s.covariance)||s.covariance.length!==20||!s.covariance.every(r=>vector(r,20))||!Array.isArray(s.stocks)||s.stocks.length>5000||!s.stocks.length||!Array.isArray(s.profiles)||s.profiles.length!==20)fail();
   const key=s.asOf+s.variant;if(keys.has(key))fail();keys.add(key);
+  if(s.conventional!==undefined){const c=s.conventional;
+   if(!c||c.startDate!==s.dates[0]||c.endDate!==s.asOf||c.observations!==s.dates.length||typeof c.source!=='string'||!c.source||!Array.isArray(c.names)||c.names.length!==6||c.names.some((n,i)=>n!==conventionalFactorNames[i])||!Array.isArray(c.correlations)||c.correlations.length!==20||c.correlations.some(row=>!Array.isArray(row)||row.length!==6||row.some(v=>v!==null&&(!finite(v)||Math.abs(v)>1))))fail();
+  }
   // Cholesky check rejects asymmetric or invalid risk matrices on import.
   const l=Array.from({length:20},()=>Array(20).fill(0));
   for(let i=0;i<20;i++)for(let j=0;j<=i;j++){

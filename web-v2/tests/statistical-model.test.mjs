@@ -86,3 +86,26 @@ test('dated history uses each date’s holdings and cash, never the selected fix
  for(const datedHoldings of [[],[payload.datedHoldings[1],payload.datedHoldings[0]],[{asOf:'2099-01-01',holdings:[{ticker:'A',value:1}]}],[{asOf:earlier.asOf}]])assert.equal((await request({...payload,datedHoldings})).status,400);
  const one=await (await request({...payload,datedHoldings:[payload.datedHoldings[0]]})).json();assert.equal(one.points.length,1);assert.equal(one.points[0].date,earlier.asOf);
 });
+
+const withConventional=()=>{const b=fixture();b.snapshots[0].conventional={startDate:dates[0],endDate:dates.at(-1),observations:250,source:'French test fixture',names:['Market − RF','Size (SMB)','Value (HML)','Profitability (RMW)','Investment (CMA)','Momentum (Mom)'],correlations:Array.from({length:20},()=>[.1,-.8,.5,null,.2,-.1])};return b;};
+test('conventional comparison validates dates, dimensions, signs and missing values',()=>{
+ assert.doesNotThrow(()=>parseStatisticalBundle(withConventional()));
+ for(const mutate of [c=>c.endDate='2099-01-01',c=>c.startDate=dates[1],c=>c.observations=249,c=>c.names.reverse(),c=>c.correlations.pop(),c=>c.correlations[0].pop(),c=>c.correlations[0][0]=1.01,c=>c.correlations[0][0]=NaN]){const b=withConventional();mutate(b.snapshots[0].conventional);assert.throws(()=>parseStatisticalBundle(b));}
+});
+test('strongest conventional relationships rank magnitude and preserve negative signs',async()=>{
+ const {statisticalConventional,strongestConventionalFactors}=await import('../lib/statistical-public.ts');
+ const b=withConventional(),r=statisticalConventional(b,{variant:'ONE_YEAR_EQUAL',asOf:snapshot.asOf});
+ assert.deepEqual(strongestConventionalFactors(r,1).slice(0,2).map(x=>[x.name,x.correlation]),[['Size (SMB)',-.8],['Value (HML)',.5]]);
+ assert.equal(strongestConventionalFactors(r,1).length,5);assert.deepEqual(strongestConventionalFactors(r,20),[]);
+ r.conventional.correlations[0][0]=0;assert.equal(b.snapshots[0].conventional.correlations[0][0],.1);
+});
+test('conventional API is portfolio-independent, date-specific and never exposes model inputs',async()=>{
+ const {createStatisticalApi}=await import('../lib/statistical-api.ts');const b=withConventional();
+ const older=structuredClone(b.snapshots[0]);older.variant='REFERENCE';older.conventional.correlations[1][0]=-.99;b.snapshots.push(older);
+ const handle=createStatisticalApi(()=>({adminToken:undefined,bucket:{get:async()=>({text:async()=>JSON.stringify(b)}),put:async()=>assert.fail('Read-only analysis')}}));
+ const request=(variant,asOf=snapshot.asOf)=>handle(new Request('https://example.test',{method:'POST',body:JSON.stringify({view:'conventional',variant,asOf})}));
+ const one=await request('ONE_YEAR_EQUAL');assert.equal(one.status,200);const r=await one.json();assert.equal(r.conventional.correlations[1][0],.1);
+ assert.equal((await (await request('REFERENCE')).json()).conventional.correlations[1][0],-.99);
+ assert.equal((await request('ONE_YEAR_EQUAL','2099-01-01')).status,400);
+ for(const field of ['stocks','exposures','covariance','observedCovariance','stockFactorCovariance','factorReturns','specificVariance'])assert.ok(!JSON.stringify(r).includes('"'+field+'"'));
+});

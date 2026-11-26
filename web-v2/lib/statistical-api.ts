@@ -1,5 +1,5 @@
 import {parseStatisticalBundle,type StatisticalBundle} from './statistical-model.ts';
-import {statisticalMetadata,statisticalDisplay,statisticalHistoryPoint,type PortfolioHistoryPage,type StatisticalRequest} from './statistical-public.ts';
+import {statisticalMetadata,statisticalDisplay,statisticalConventional,statisticalHistoryPoint,type PortfolioHistoryPage,type StatisticalRequest} from './statistical-public.ts';
 type Store={get:(key:string)=>Promise<{text:()=>Promise<string>}|null>;put:(key:string,value:string)=>Promise<unknown>};
 export function createStatisticalApi(getBindings:()=>{bucket:Store;adminToken:string|undefined}){
  let cached:StatisticalBundle|null=null,expires=0;
@@ -43,6 +43,7 @@ export function createStatisticalApi(getBindings:()=>{bucket:Store;adminToken:st
     if(dated.sourceHash!==bundle.sourceHash)throw Error('Model revision mismatch');
     return dated;
    }
+   if(input.view==='conventional')return json(statisticalConventional(await at(input.asOf),input));
    if(input.view==='history'){
     const dated=input.datedHoldings;
     if(dated!==undefined&&(!Array.isArray(dated)||!dated.length||dated.length>12||dated.some((p,i)=>!p||!dates.includes(p.asOf)||(i>0&&p.asOf<=dated[i-1].asOf)||!Array.isArray(p.holdings)||!p.holdings.length)))return json({error:'Supply valid dated holdings for up to 12 available model dates.'},400);

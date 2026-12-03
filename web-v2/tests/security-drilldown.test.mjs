@@ -17,9 +17,9 @@ test("security drill-down connects holdings to transparent security analytics", 
   assert.match(page, /SecurityAnalysisContent/);
   assert.match(page, /view !== "Security Analysis"/);
   assert.match(page, /Analyze →/);
-  assert.match(page, /Systematic and idiosyncratic/);
+  assert.match(page, /Unexplained return contribution/);
   assert.match(page, /factor decomposition/);
-  assert.match(page, /Individual factor contributions · exact daily reconciliation/);
+  assert.match(page, /Security return basis/);
   assert.match(page, /factor-level return decomposition/);
   assert.match(page, /RETURN COMPONENTS/);
   assert.match(page, /decomposition-end-labels/);
@@ -31,7 +31,7 @@ test("security drill-down connects holdings to transparent security analytics", 
   assert.match(decompositionComponent, /Math\.abs\(a\.value\) - Math\.abs\(b\.value\)/);
   assert.match(decompositionComponent, /a\.component\.key === "idiosyncratic"/);
   assert.match(decompositionComponent, /idiosyncratic contribution is always the outermost layer/);
-  assert.match(decompositionComponent, /dateTickCount = spanDays <= 90 \? 7/);
+  assert.match(decompositionComponent, /dateTickCount = security \? 5 : spanDays <= 90 \? 7/);
   assert.match(decompositionComponent, /decomposition-date-axis/);
   assert.match(decompositionComponent, /96 \/ \(indexes\.length - 1\) \* \.9/);
   assert.match(decompositionComponent, /aria-pressed=\{displayMode==="stacked"\}/);

@@ -2,6 +2,8 @@
 
 import {academicRisk,withPublishedFactors} from '@/lib/academic-factors';
 import {defaultForecastOptions} from '@/lib/forecast-horizon';
+import SecurityChartOverlays from "./security-holding-chart";
+import {securityHoldingHistory, securityPortfolioDecomposition, alignSecurityOverlay, type SecurityHoldingHistory} from "@/lib/security-holding-history";
 import CompactRiskSummary from './compact-risk-summary';
 import type {ReactNode} from 'react';
 import ScenarioWorkspace from "./scenario-workspace";
@@ -149,7 +151,14 @@ function PerformanceChart({ portfolio, benchmark, tertiary, dates, startDate, en
   </>;
 }
 
-function DecompositionChart({ decomposition }: { decomposition: SecurityDrilldownAnalytics["decomposition"] }) {
+function DecompositionChart({ decomposition, security = false, history = null, contributionBasis = false }: { decomposition: SecurityDrilldownAnalytics["decomposition"]; security?: boolean; history?: SecurityHoldingHistory | null; contributionBasis?: boolean }) {
+  const [showWeight, setShowWeight] = useState(false);
+  const [showContribution, setShowContribution] = useState(false);
+  const weights = useMemo(() => alignSecurityOverlay(decomposition.dates, history, 'weights'), [decomposition.dates, history]);
+  const heldContribution = useMemo(() => alignSecurityOverlay(decomposition.dates, history, 'contribution'), [decomposition.dates, history]);
+  const contributionOverlay = showContribution && !contributionBasis;
+  const observedLabel = contributionBasis ? "Contribution to portfolio" : "Observed return";
+  const formatObserved = (value: number) => contributionBasis ? pp(value * 100) : pct(value * 100);
   const [displayMode,setDisplayMode]=useState<"stacked"|"cumulative">("stacked");
   const [hiddenSeries,setHiddenSeries]=useState<string[]>([]);
   const isVisible=(key:string)=>!hiddenSeries.includes(key);
@@ -181,7 +190,7 @@ function DecompositionChart({ decomposition }: { decomposition: SecurityDrilldow
   const indexes = Array.from({ length }, (_, index) => index);
   const components = [
     ...decomposition.factors.map((factor, index) => ({ key: factor.name, label: factor.name, group: factor.group, values: factor.values, className: `decomp-factor-${index}` })),
-    { key: "idiosyncratic", label: "Idiosyncratic", values: decomposition.idiosyncratic, className: "decomp-idio" },
+    { key: "idiosyncratic", label: "Unexplained return contribution", values: decomposition.idiosyncratic, className: "decomp-idio" },
   ];
   const visibleComponents=components.filter(c=>isVisible(c.key));
   const stackedBounds = indexes.flatMap((index) => {
@@ -189,7 +198,7 @@ function DecompositionChart({ decomposition }: { decomposition: SecurityDrilldow
     return [values.filter((value) => value > 0).reduce((sum, value) => sum + value, 0), values.filter((value) => value < 0).reduce((sum, value) => sum + value, 0), ...(isVisible("observed")?[decomposition.observed[index]]:[])];
   });
   const cumulativeBounds = indexes.flatMap((index) => [...(isVisible("observed")?[decomposition.observed[index]]:[]),...(isVisible("systematic")?[decomposition.systematic[index]]:[]),...(isVisible("idiosyncratic")?[decomposition.idiosyncratic[index]]:[])]);
-  const bounds = displayMode === "stacked" ? stackedBounds : cumulativeBounds;
+  const bounds = [...(displayMode === "stacked" ? stackedBounds : cumulativeBounds), ...(contributionOverlay ? heldContribution.filter((v): v is number => v !== null) : [])];
   const rawMin = Math.min(0, ...bounds);
   const rawMax = Math.max(0, ...bounds);
   const padding = Math.max((rawMax - rawMin) * .1, .01);
@@ -197,13 +206,18 @@ function DecompositionChart({ decomposition }: { decomposition: SecurityDrilldow
   const max = rawMax + padding;
   const y = (value: number) => 5 + ((max - value) / Math.max(max - min, .01)) * 89;
   const x = (position: number) => 1 + (position / Math.max(indexes.length - 1, 1)) * 96;
+  const finiteWeights = weights.filter((v): v is number => v !== null);
+  const weightMin = Math.min(0, ...finiteWeights), weightMax = Math.max(.01, ...finiteWeights);
+  const weightPadding = (weightMax - weightMin) * .1;
+  const weightY = (value: number) => 5 + (weightMax + weightPadding - value) / (weightMax - weightMin + 2 * weightPadding) * 89;
+  const weightTicks = Array.from({length:5}, (_, i) => weightMax + weightPadding - (weightMax - weightMin + 2 * weightPadding) * i / 4);
   const barWidth = indexes.length > 1 ? 96 / (indexes.length - 1) * .9 : 1;
   const observedPoints = indexes.map((index, position) => `${x(position)},${y(decomposition.observed[index])}`).join(" ");
   const systematicPoints = indexes.map((index, position) => `${x(position)},${y(decomposition.systematic[index])}`).join(" ");
   const idiosyncraticPoints = indexes.map((index, position) => `${x(position)},${y(decomposition.idiosyncratic[index])}`).join(" ");
   const ticks = Array.from({length:5},(_,index)=>max-(max-min)*index/4);
   const spanDays = Math.max(1, Math.round((Date.parse(`${decomposition.dates.at(-1)}T00:00:00Z`) - Date.parse(`${decomposition.dates[0]}T00:00:00Z`)) / 86400000));
-  const dateTickCount = spanDays <= 90 ? 7 : spanDays <= 400 ? 8 : spanDays <= 1100 ? 10 : 12;
+  const dateTickCount = security ? 5 : spanDays <= 90 ? 7 : spanDays <= 400 ? 8 : spanDays <= 1100 ? 10 : 12;
   const dateTickIndexes = [...new Set(Array.from({length:dateTickCount},(_,index)=>Math.round(index*(length-1)/Math.max(dateTickCount-1,1))))];
   const formatDateTick = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", spanDays <= 120 ? { month: "short", day: "numeric", timeZone: "UTC" } : spanDays <= 550 ? { month: "short", year: "2-digit", timeZone: "UTC" } : { month: "short", year: "numeric", timeZone: "UTC" });
   const observedEnd = decomposition.observed.at(-1) ?? 0;
@@ -215,7 +229,7 @@ function DecompositionChart({ decomposition }: { decomposition: SecurityDrilldow
   ] : [
     { key: "observed", label: "OBSERVED", value: observedEnd, rawTop: y(observedEnd), className: "decomp-observed" },
     { key: "systematic", label: "SYSTEMATIC", value: systematicEnd, rawTop: y(systematicEnd), className: "decomp-systematic" },
-    { key: "idiosyncratic", label: "IDIOSYNCRATIC", value: idiosyncraticEnd, rawTop: y(idiosyncraticEnd), className: "decomp-idio" },
+    { key: "idiosyncratic", label: "Unexplained return contribution", value: idiosyncraticEnd, rawTop: y(idiosyncraticEnd), className: "decomp-idio" },
   ]).filter(label=>isVisible(label.key)).sort((a,b)=>a.rawTop-b.rawTop);
   const labelGap = 4.25;
   const endLabels = rawEndLabels.map((label,index) => ({...label,top:index===0?Math.max(5,label.rawTop):Math.max(label.rawTop,5+index*labelGap)}));
@@ -238,19 +252,23 @@ function DecompositionChart({ decomposition }: { decomposition: SecurityDrilldow
               if (value >= 0) positiveBase = end; else negativeBase = end;
               return <rect key={`${component.key}-${index}`} x={x(position)-barWidth/2} y={Math.min(y(start),y(end))} width={barWidth} height={Math.max(Math.abs(y(start)-y(end)),.1)} className={component.className}><title>{`${decomposition.dates[index]} · ${component.label} cumulative contribution ${pp(value*100)}`}</title></rect>;
             });
-          }):null,[decomposition,displayMode,hiddenSeries]);
+          }):null,[decomposition,displayMode,hiddenSeries,min,max]);
   return <>
     <div className="decomposition-toolbar"><button type="button" aria-pressed={displayMode==="stacked"} className={displayMode==="stacked"?"active":""} onClick={()=>setDisplayMode("stacked")}>STACKED</button><button type="button" aria-pressed={displayMode==="cumulative"} className={displayMode==="cumulative"?"active":""} onClick={()=>setDisplayMode("cumulative")}>CUMULATIVE RETURN</button><b>{displayMode==="stacked"?`${length.toLocaleString()} DAILY OBSERVATIONS · EACH BAR = CUMULATIVE THROUGH DATE`:`${length.toLocaleString()} TRADING DAYS · DAILY-LINKED LINES`}</b></div>
-    <div className="decomposition-frame" onPointerLeave={event=>{if(event.pointerType!=="touch")setInspectedDate(null);}}>
+    {security && <div className="security-overlay-controls" role="group" aria-label="Chart overlays"><span>Overlay</span><label><input type="checkbox" checked={showWeight} disabled={!history} onChange={e => setShowWeight(e.target.checked)} />Portfolio weight</label>{!contributionBasis && <label><input type="checkbox" checked={showContribution} disabled={!history} onChange={e => setShowContribution(e.target.checked)} />Contribution while held</label>}<small>{contributionBasis ? 'Contribution · pp of portfolio return' : 'Buy-and-hold return · %'}{showWeight && ' · Weight · % capital, blue axis'}</small></div>}
+    <div className={`decomposition-frame ${security ? "security-chart-frame" : ""} ${showWeight ? "with-weight-overlay" : ""}`} onPointerLeave={event=>{if(event.pointerType!=="touch")setInspectedDate(null);}}>
       <div className="decomposition-legend">
         <strong>{displayMode==="stacked"?"RETURN COMPONENTS":"CUMULATIVE RETURN SERIES"}</strong>
         <small className="decomposition-readout-date">Cumulative through <time dateTime={readoutDate}>{readoutDate}</time></small>
-        {(displayMode==="stacked"?[components[components.length-1],{key:"observed",label:"Observed return",group:"Total",values:decomposition.observed,className:"decomp-observed"},...components.slice(0,-1)]:[components[components.length-1],{key:"observed",label:"Observed return",group:"Total",values:decomposition.observed,className:"decomp-observed"},{key:"systematic",label:"Systematic fitted",group:"Model",values:decomposition.systematic,className:"decomp-systematic"}]).map(component=><button type="button" key={component.key} className={`decomposition-series-toggle ${isVisible(component.key)?"":"series-hidden"}`} aria-pressed={isVisible(component.key)} aria-label={`${isVisible(component.key)?"Hide":"Show"} ${component.label}`} onClick={()=>toggleSeries(component.key)}><i className={component.className}/><span>{component.label}</span><em>{"group" in component?component.group:"Residual"}</em><b>{component.key==="observed"?pct((component.values[readoutIndex]??0)*100):pp((component.values[readoutIndex]??0)*100)}</b><small aria-hidden="true">{isVisible(component.key)?"◉":"○"}</small></button>)}
+        {(displayMode==="stacked"?[components[components.length-1],{key:"observed",label:observedLabel,group:"Total",values:decomposition.observed,className:"decomp-observed"},...components.slice(0,-1)]:[components[components.length-1],{key:"observed",label:observedLabel,group:"Total",values:decomposition.observed,className:"decomp-observed"},{key:"systematic",label:"Systematic fitted",group:"Model",values:decomposition.systematic,className:"decomp-systematic"}]).map(component=><button type="button" key={component.key} className={`decomposition-series-toggle ${isVisible(component.key)?"":"series-hidden"}`} aria-pressed={isVisible(component.key)} aria-label={`${isVisible(component.key)?"Hide":"Show"} ${component.label}`} onClick={()=>toggleSeries(component.key)}><i className={component.className}/><span>{component.label}</span><em>{"group" in component?component.group:"Residual"}</em><b>{component.key==="observed"?formatObserved(component.values[readoutIndex]??0):pp((component.values[readoutIndex]??0)*100)}</b><small aria-hidden="true">{isVisible(component.key)?"◉":"○"}</small></button>)}
+        {security && showWeight && <div className="security-overlay-readout weight"><i /><span>Portfolio weight</span><b>{weights[readoutIndex] === null ? 'Unavailable' : `${(weights[readoutIndex]! * 100).toFixed(2)}%`}</b></div>}
+        {security && contributionOverlay && <div className="security-overlay-readout contribution"><i /><span>Contribution while held</span><b>{heldContribution[readoutIndex] === null ? 'Unavailable' : pp(heldContribution[readoutIndex]! * 100)}</b></div>}
         <div className="decomposition-visibility"><small>Click a row to hide or show</small>{hiddenSeries.length>0&&<button onClick={()=>setHiddenSeries([])}>Show all</button>}</div>
       </div>
-      <div className="decomposition-axis">{ticks.map((tick)=><span key={tick} style={{top:`${y(tick)}%`}}>{(tick*100).toFixed(0)}%</span>)}</div>
-      <div className="decomposition-end-labels" hidden={inspecting}>{endLabels.map((label)=><span key={label.key} className={label.className} style={{top:`${label.top}%`}}><em>{label.label}</em>{label.key==="observed"?pct(label.value*100):pp(label.value*100)}</span>)}</div>
+      <div className="decomposition-axis">{ticks.map((tick)=><span key={tick} style={{top:`${y(tick)}%`}}>{(tick*100).toFixed(contributionBasis ? 1 : 0)}{contributionBasis ? ' pp' : '%'}</span>)}</div>
+      <div className="decomposition-end-labels" hidden={inspecting}>{endLabels.map((label)=><span key={label.key} className={label.className} style={{top:`${label.top}%`}}><em>{label.label}</em>{label.key==="observed"?formatObserved(label.value):pp(label.value*100)}</span>)}</div>
       <div className="decomposition-chart" tabIndex={0} role="slider" aria-label="Inspect return decomposition by date" aria-valuemin={0} aria-valuemax={Math.max(0,length-1)} aria-valuenow={readoutIndex} aria-valuetext={readoutDate} onKeyDown={inspectKey} onBlur={()=>setInspectedDate(null)}>
+        {security && showWeight && <div className="security-weight-axis" aria-label="Portfolio weight axis">{weightTicks.map(tick => <span key={tick} style={{top:`${weightY(tick)}%`}}>{(tick*100).toFixed(1)}%</span>)}</div>}
         <svg onPointerMove={inspectPointer} onPointerDown={inspectPointer} viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={displayMode==="stacked"?"Cumulative factor-level return decomposition with individual market, style, sector and idiosyncratic contributions":"Cumulative observed, systematic fitted and idiosyncratic contribution return lines"}>
           {ticks.map((tick) => <line key={tick} x1="0" x2="100" y1={y(tick)} y2={y(tick)} className="gridline"/>)}
           {dateTickIndexes.map((index)=><line key={index} x1={x(index)} x2={x(index)} y1="5" y2="94" className="decomposition-guide"/>)}
@@ -259,6 +277,7 @@ function DecompositionChart({ decomposition }: { decomposition: SecurityDrilldow
           {!inspecting&&endLabels.map((label)=><line key={`leader-${label.key}`} x1="97" x2="100" y1={label.rawTop} y2={label.top} className={`decomposition-leader ${label.className}`}/>) }
           {displayMode==="cumulative" && <>{isVisible("systematic")&&<polyline points={systematicPoints} className="decomposition-systematic-line"/>}{isVisible("idiosyncratic")&&<polyline points={idiosyncraticPoints} className="decomposition-idio-line"/>}</>}
           {isVisible("observed")&&<polyline points={observedPoints} className="decomposition-observed-line"/>}
+          {security && <SecurityChartOverlays weights={weights} contribution={heldContribution} showWeight={showWeight} showContribution={contributionOverlay} x={x} y={y} weightY={weightY} />}
           {inspecting&&<g className="decomposition-hover-guide" aria-hidden="true"><line x1={x(readoutIndex)} x2={x(readoutIndex)} y1="5" y2="94"/><line x1={x(readoutIndex)-.5} x2={x(readoutIndex)+.5} y1={y(decomposition.observed[readoutIndex])} y2={y(decomposition.observed[readoutIndex])} className="decomposition-hover-point"/></g>}
           <rect x="0" y="0" width="100" height="100" fill="transparent" className="decomposition-hit-area"/>
 
@@ -266,7 +285,7 @@ function DecompositionChart({ decomposition }: { decomposition: SecurityDrilldow
         <div className="decomposition-date-axis">{inspecting&&<b className="decomposition-hover-date" style={{left:`${x(readoutIndex)}%`,transform:`translateX(${readoutIndex<length*.1?0:readoutIndex>length*.9?-100:-50}%)`}}>{readoutDate}</b>}{dateTickIndexes.map((index,tickIndex)=><span key={decomposition.dates[index]} className={tickIndex===0?"first":tickIndex===dateTickIndexes.length-1?"last":""} style={{left:`${x(index)}%`}}>{formatDateTick(decomposition.dates[index])}</span>)}</div>
       </div>
     </div>
-    <p className="chart-definition">{hiddenSeries.length>0&&<strong>Some series are hidden. Visible contributions need not sum to observed return; the underlying attribution is unchanged. </strong>}{displayMode==="stacked"?"Component labels are percentage-point (pp) contributions to portfolio return, not beta exposures. Every vertical bar corresponds to one trading day and shows cumulative contributions through that date. Within each positive and negative stack, factor contributions run from the smallest absolute value near zero to the largest outward; the idiosyncratic contribution is always the outermost layer. A narrow gap separates adjacent sessions.":"Observed return is shown against the cumulative fitted systematic return and cumulative idiosyncratic contribution."} {decomposition.model?"Published factor and risk-free contributions":"ETF-proxy factor effects"} are linked using beginning-of-day portfolio wealth; the idiosyncratic component includes the intercept and residual, so the analysis reconciles exactly to the observed adjusted-price return.</p>
+    {security ? <p className="chart-definition">{contributionBasis ? "Factor contributions to portfolio return while this stock was held, in percentage points." : "Factor contributions to the stock’s buy-and-hold return, in percentage points."} Definitions and calculation in About.{hiddenSeries.length > 0 && " Some series are hidden."}</p> : <p className="chart-definition">{hiddenSeries.length>0&&<strong>Some series are hidden. Visible contributions need not sum to observed return; the underlying attribution is unchanged. </strong>}{displayMode==="stacked"?"Component labels are percentage-point (pp) contributions to portfolio return, not beta exposures. Every vertical bar corresponds to one trading day and shows cumulative contributions through that date. Within each positive and negative stack, factor contributions run from the smallest absolute value near zero to the largest outward; the idiosyncratic contribution is always the outermost layer. A narrow gap separates adjacent sessions.":"Observed return is shown against the cumulative fitted systematic return and cumulative idiosyncratic contribution."} {decomposition.model?"Published factor and risk-free contributions":"ETF-proxy factor effects"} are linked using beginning-of-day portfolio wealth; the idiosyncratic component includes the intercept and residual, so the analysis reconciles exactly to the observed adjusted-price return.</p>}
   </>;
 }
 
@@ -560,6 +579,8 @@ export default function Home() {
   const strategyHasPendingChanges=strategyFrequency!==appliedStrategyConfig.frequency||strategyTargetVolatility!==appliedStrategyConfig.targetVolatility||strategyTargetBeta!==appliedStrategyConfig.targetBeta||strategyMaxPosition!==appliedStrategyConfig.maxPosition;
   const selectedHolding = useMemo(() => holdings.find((holding) => holding.ticker === selectedTicker) ?? null, [holdings, selectedTicker]);
   const securityAnalytics = useMemo(() => marketData && analytics && selectedTicker ? buildSecurityDrilldown(marketData, analytics, selectedTicker) : null, [marketData, analytics, selectedTicker]);
+  const securityHistory = useMemo(() => marketData && securityAnalytics && selectedTicker ? securityHoldingHistory(marketData, overviewData, selectedTicker, securityAnalytics.dates[0], securityAnalytics.dates.at(-1)!) : null, [marketData, overviewData, securityAnalytics, selectedTicker]);
+  function openSecurityMethodology() { setSelectedTicker(null); setView("Methodology"); setTimeout(() => document.getElementById("about-security")?.scrollIntoView({behavior:"smooth"}), 0); }
   const missingHoldings=marketData?.missingHoldings??[];
 
   const tickerKey = isExample?exampleUniverse.join("|"):[...new Set([...customHoldings, ...baselineHoldings].map((holding) => holding.ticker))].join("|");
@@ -762,7 +783,7 @@ export default function Home() {
         {view === "Overview" && analytics && <Overview riskSummary={overviewRiskSummary} total={total} invested={invested} holdings={holdings} analytics={analytics} decomposition={portfolioDecomposition} onSelectTicker={setSelectedTicker} executionCostBps={executionCostBps} shortBorrowRate={shortBorrowRate} publishedFund={isPublishedFund} />}
         {view === "Compare" && analytics && marketData && (!(isResearch||isAI||isExample)||overviewData) && <PortfolioComparisonWorkspace comparisonView={comparisonView} setComparisonView={setComparisonView} testPanel={<HistoryTestComparison runs={testRuns} selectedId={selectedTest} onSelect={setSelectedTest} reference={overviewData?.analytics??analytics} payload={marketData} renderChart={(dates,test,original,testName,originalName)=><PerformanceChart key={selectedTest+originalName} portfolio={test} benchmark={original} dates={dates} startDate={dates[0]} endDate={dates.at(-1)!} primaryLabel={testName} secondaryLabel={originalName} large definition="Growth of $1 from the first close of the test. The tested strategy includes its executed trades and configured costs."/>}/>} onHistoricalTest={()=>{setHistoryTestOpen(true);setView("Optimizer");}} onAdopt={weights=>{const stocks=holdings.filter(h=>h.ticker!=="CASH").map(h=>({...h,value:total*(weights[h.ticker]??0)}));setHoldings([...stocks,{ticker:"CASH",name:"Cash and collateral",sector:"Cash",value:total-stocks.reduce((s,h)=>s+h.value,0),beta:0,vol:0,risk:0}]);setPortfolioSource("uploaded");setPortfolioName("My portfolio");setView("Overview");}} key={`${demoKey}-${portfolioSource}-${optimizerProposal?.signature===holdings.map(h=>`${h.ticker}:${h.value}`).join("|")?optimizerProposal.id:"manual"}`} initialWeights={optimizerProposal?.signature===holdings.map(h=>`${h.ticker}:${h.value}`).join("|")?optimizerProposal.weights:undefined} constructionSnapshot={optimizerProposal?.signature===holdings.map(h=>`${h.ticker}:${h.value}`).join("|")?optimizerProposal.snapshot:undefined} holdings={holdings} savedHoldings={comparisonHoldings} payload={marketData} reference={overviewData?.analytics ?? analytics} baselineHistory={overviewData} historyMode={isResearch?"weekly":isAI?"daily":"monthly"} historyCostBps={isResearch?5:executionCostBps} onMethodology={()=>{setView("Methodology");setTimeout(()=>document.getElementById("about-strategy")?.scrollIntoView({behavior:"smooth"}),0);}} forecast={covarianceForecast} onSelectTicker={setSelectedTicker} renderPerformance={(current,alternative)=><PerformanceChart portfolio={current.curve} benchmark={alternative.curve} dates={current.dates} startDate={current.startDate} endDate={current.endDate} large primaryLabel="Portfolio history" secondaryLabel="Replayed sizing" definition="Growth of $1 using one set of sizing choices across past holdings. The optimizer is not rerun at historical dates. This is separate from a historical optimizer test."/>}/>}
         {view === "Strategy Analysis" && marketData && (isPublishedFund?<section className="data-state"><div><strong>The fund’s allocation is managed by AQR</strong><p>Daily underlying weights are not available here. Risk Targeting controls cannot change the fund’s historical trades. Choose the US Equity Portfolio to construct and inspect a dynamic allocation.</p></div></section>:hasShort?<section className="data-state"><div><strong>Risk Targeting is long-only</strong><p>Switch to the US Equity Portfolio demo or remove short positions. Portfolios with short positions can still be analyzed in Portfolio &amp; Risk, Compare and Scenarios.</p></div></section>:<StrategyAnalysis onHistoricalTest={()=>{setHistoryTestOpen(true);setView("Optimizer");}} strategy={strategyAnalytics} snapshot={riskTargetSnapshot} isUpdating={strategyBacktestUpdating} total={total} frequency={strategyFrequency} setFrequency={setStrategyFrequency} targetVolatility={strategyTargetVolatility} setTargetVolatility={setStrategyTargetVolatility} targetBeta={strategyTargetBeta} setTargetBeta={setStrategyTargetBeta} maxPosition={strategyMaxPosition} setMaxPosition={setStrategyMaxPosition} applied={deferredStrategyConfig} hasPendingChanges={strategyHasPendingChanges} onRunBacktest={()=>setAppliedStrategyConfig({frequency:strategyFrequency,targetVolatility:strategyTargetVolatility,targetBeta:strategyTargetBeta,maxPosition:strategyMaxPosition})} onResetDraft={()=>{setStrategyFrequency(appliedStrategyConfig.frequency);setStrategyTargetVolatility(appliedStrategyConfig.targetVolatility);setStrategyTargetBeta(appliedStrategyConfig.targetBeta);setStrategyMaxPosition(appliedStrategyConfig.maxPosition)}} onSelectTicker={setSelectedTicker} payload={marketData} startDate={analytics?.startDate??analysisStart} endDate={analytics?.endDate??analysisEnd} />)}
-        {view === "Security Analysis" && analytics && <SecurityAnalysisWorkspace holdings={holdings} selectedTicker={selectedTicker} onSelectTicker={setSelectedTicker} security={securityAnalytics} portfolio={analytics} total={total} />}
+        {view === "Security Analysis" && analytics && <SecurityAnalysisWorkspace holdings={holdings} selectedTicker={selectedTicker} onSelectTicker={setSelectedTicker} security={securityAnalytics} portfolio={analytics} total={total} history={securityHistory} onMethodology={openSecurityMethodology} />}
         {view === "Hedge Support" && marketData && <HedgeSupport payload={marketData} holdings={holdings} history={overviewData} asOf={analysisEnd} onMethodology={()=>{setView("Methodology");setTimeout(()=>document.getElementById("about-hedges")?.scrollIntoView({behavior:"smooth"}),0);}}/>}
         {optimizerWorkspaceActive && marketData && <div hidden={view!=="Optimizer"}><PortfolioOptimizer useResearchLimits={isResearch} runs={testRuns} onRunsChange={updateTestRuns} onReviewRun={reviewTest} portfolioName={portfolioName} forecastBook={forecastBook} onUploadForecasts={()=>openUpload("forecasts")} historyTestOpen={historyTestOpen} onHistoryTestOpenChange={setHistoryTestOpen} history={overviewData} referenceHistory={overviewData?.analytics??analytics} key={`${optimizerBaseForecast?.asOf}-${holdings.map(h=>`${h.ticker}:${h.value}`).join("|")}`} holdings={holdings} payload={marketData} forecast={optimizerBaseForecast} riskEstimator={optimizerRiskEstimator} setRiskEstimator={setOptimizerRiskEstimator} onAsOfChange={setAnalysisEnd} onSelectTicker={setSelectedTicker} onApply={(weights,snapshot)=>{setComparisonView("Allocation & forecast");setOptimizerProposal({weights,snapshot,signature:holdings.map(h=>`${h.ticker}:${h.value}`).join("|"),id:Date.now()});setView("Compare");}}/></div>}
         {isStatisticalView && <StatisticalModel historyMethod={isResearch?"weekly-diversification":"monthly-hindsight"} maxDate={marketData?.asOf??""} historicalPortfolio={isResearch?researchData:isExample?exampleData:null} holdings={holdings} holdingsDate={isResearch?overviewSnapshot?.date??"":isAI?AI_PORTFOLIO_DATE:isExample?exampleSnapshot?.date??"":analysisEnd} portfolioName={portfolioName} isAI={isAI}/> }
@@ -775,7 +796,7 @@ export default function Home() {
         </>}
         <footer className="site-footer"><span>FactorScope</span><p>Independent quantitative finance project · Product design, research methodology and front-end engineering</p><b>PROTOTYPE v2</b></footer>
       </section>
-      {view !== "Security Analysis" && selectedHolding && securityAnalytics && analytics && <SecurityDrilldown holding={selectedHolding} security={securityAnalytics} portfolio={analytics} total={total} onClose={() => setSelectedTicker(null)} />}
+      {view !== "Security Analysis" && selectedHolding && securityAnalytics && analytics && <SecurityDrilldown holding={selectedHolding} security={securityAnalytics} portfolio={analytics} total={total} history={securityHistory} onMethodology={openSecurityMethodology} onClose={() => setSelectedTicker(null)} />}
     </main>
   );
 }
@@ -827,29 +848,27 @@ function TickerLink({ holding, onSelect, showSector = false }: { holding: Holdin
   return <button className="ticker-link" aria-label={`Analyze ${holding.ticker} security`} onClick={() => onSelect(holding.ticker)}><span><b>{holding.ticker}</b><small>{holding.name}{showSector ? ` · ${holding.sector}` : ""}</small></span><em>Analyze →</em></button>;
 }
 
-function SecurityAnalysisContent({ holding, security, portfolio, total }: { holding: Holding; security: SecurityDrilldownAnalytics; portfolio: PortfolioAnalytics; total: number }) {
+function SecurityAnalysisContent({ holding, security, portfolio, total, history, onMethodology }: { holding: Holding; security: SecurityDrilldownAnalytics; portfolio: PortfolioAnalytics; total: number; history: SecurityHoldingHistory | null; onMethodology: () => void }) {
+  const [basis, setBasis] = useState<"buyHold" | "portfolio">("buyHold");
+  const heldDecomposition = useMemo(() => securityPortfolioDecomposition(security, history), [security, history]);
+  const decomposition = basis === "buyHold" ? security.decomposition : heldDecomposition;
   const position = portfolio.positions.find((item) => item.ticker === holding.ticker);
   const weight = holding.value / total;
   const maxExposure = Math.max(...security.factorExposures.map((factor) => Math.abs(factor.exposure)), .01);
   const idiosyncraticVariance = 1 - security.rSquared;
   return <>
-        <section className="security-metrics">
-          <Metric label="CURRENT VALUE" value={money(holding.value)} sub={`${(weight*100).toFixed(1)}% portfolio weight`} />
-          <Metric label="PERIOD RETURN" value={pct(security.totalReturn*100)} sub={`${security.dates[0]} to ${security.dates.at(-1)}`} tone={security.totalReturn < 0 ? "red" : "cyan"} />
-          <Metric label="DOLLAR P&L" value={money(holding.value*security.totalReturn)} sub="Current-value historical replay" tone={security.totalReturn < 0 ? "red" : "cyan"} />
-          <Metric label="ANNUALIZED VOLATILITY" value={pct(security.annualVolatility*100).replace("+","")} sub="Daily adjusted returns" tone="amber" />
-          <Metric label="MARKET BETA" value={security.beta.toFixed(2)} sub="vs. S&P 500" />
-          <Metric label="MAX DRAWDOWN" value={pct(security.maxDrawdown*100)} sub="Selected analysis period" tone="red" />
-        </section>
-
-        <article className="panel security-decomposition"><PanelTitle title={`${holding.ticker} factor decomposition`} meta="Individual factor contributions · exact daily reconciliation" />
-          <DecompositionChart decomposition={security.decomposition} />
-        </article>
-
-        <section className="drilldown-grid">
-          <article className="panel security-performance"><PanelTitle title={`${holding.ticker} historical performance`} meta="Same dates and vertical scale" />
-            <PerformanceChart portfolio={security.curve} benchmark={security.benchmarkCurve} dates={security.dates} startDate={security.dates[0]} endDate={security.dates.at(-1)!} primaryLabel={holding.ticker} definition="Growth of $1 invested at the start of the period using corporate-action-adjusted daily prices." />
-          </article>
+    <div className="security-analysis-toolbar"><div className="security-analysis-tabs" role="tablist" aria-label="Security return basis"><button role="tab" id="security-buy-hold" aria-controls="security-analysis-panel" aria-selected={basis === "buyHold"} onClick={() => setBasis("buyHold")}>Buy &amp; hold</button><button role="tab" id="security-portfolio" aria-controls="security-analysis-panel" aria-selected={basis === "portfolio"} onClick={() => setBasis("portfolio")}>Contribution to portfolio</button></div><button className="method-link" onClick={onMethodology}>Methodology</button></div>
+    <div id="security-analysis-panel" role="tabpanel" aria-labelledby={basis === "buyHold" ? "security-buy-hold" : "security-portfolio"}>
+      <article className="panel security-decomposition"><PanelTitle title={`${holding.ticker} factor decomposition`} meta={basis === "buyHold" ? `Buy-and-hold return · ${security.dates[0]} — ${security.dates.at(-1)}` : history ? `While held · ${history.dates[0]} — ${history.dates.at(-1)} · ${money(history.startingCapital)} starting portfolio capital` : "Dated portfolio holdings required"} />
+        {decomposition ? <DecompositionChart decomposition={decomposition} security history={history} contributionBasis={basis === "portfolio"} /> : <p className="security-history-empty">{history ? "Complete, aligned prices and dated holdings are needed to decompose this stock’s portfolio contribution for the selected period." : "No dated holdings are available for this security over the selected period. An allocation snapshot alone cannot show its contribution while held."}</p>}
+      </article>
+    </div>
+    <section className="security-return-summary" aria-label="Security return summary">
+      <div><span>Buy-and-hold return</span><strong>{pct(security.totalReturn*100)}</strong></div>
+      <div><span>Contribution to portfolio</span><strong>{history?.contribution.at(-1) != null ? pp(history.contribution.at(-1)!*100) : 'Unavailable'}</strong></div>
+      <div><span>Portfolio weight · last close</span><strong>{history?.weights.at(-1) != null ? `${(history.weights.at(-1)!*100).toFixed(2)}%` : 'Unavailable'}</strong></div>
+    </section>
+        <details className="security-risk-details"><summary>Risk &amp; factor details</summary><section className="drilldown-grid">
           <article className="panel security-portfolio"><PanelTitle title="Portfolio relationship" meta="Current portfolio" />
             <dl className="relationship-list">
               <div><dt>Portfolio weight</dt><dd>{(weight*100).toFixed(1)}%</dd></div>
@@ -857,45 +876,45 @@ function SecurityAnalysisContent({ holding, security, portfolio, total }: { hold
               <div><dt>Annual risk contribution</dt><dd>{money(position?.annualRisk??0)}</dd></div>
               <div><dt>Return correlation</dt><dd>{security.correlationWithPortfolio.toFixed(2)}</dd></div>
             </dl>
-            <p>Risk contribution is covariance-based. A security’s portfolio weight and its share of modeled portfolio risk are different quantities.</p>
+            <p>Holdings as of {portfolio.endDate}. Definitions in About.</p>
           </article>
 
           <article className="panel security-factors"><PanelTitle title="Factor exposure" meta="Joint factor regression sensitivity" />
             <div className="security-factor-head"><span>FACTOR</span><span>EXPOSURE</span><span>SENSITIVITY</span></div>
             {security.factorExposures.map((factor) => <div className="security-factor-row" key={factor.name}><strong>{factor.name}</strong><div className="security-factor-track"><i className={factor.exposure < 0 ? "negative" : ""} style={{ width: `${Math.abs(factor.exposure)/maxExposure*48}%` }} /></div><b>{factor.exposure >= 0 ? "+" : ""}{factor.exposure.toFixed(2)}</b></div>)}
           </article>
-          <article className="panel security-idio"><PanelTitle title="Systematic and idiosyncratic" meta="In-sample decomposition" />
+          <article className="panel security-idio"><PanelTitle title="Explained and unexplained return" meta="Buy-and-hold fit over the displayed period" />
             <div className="security-split"><div><strong>{(security.rSquared*100).toFixed(0)}%</strong><span>Systematic variance</span></div><div><strong>{(idiosyncraticVariance*100).toFixed(0)}%</strong><span>Idiosyncratic variance</span></div></div>
             <div className="security-splitbar"><i style={{width:`${security.rSquared*100}%`}}/><b style={{width:`${idiosyncraticVariance*100}%`}}/></div>
-            <dl className="decomposition-list"><div><dt>Observed return</dt><dd>{pct(security.totalReturn*100)}</dd></div><div><dt>Systematic return</dt><dd>{pct(security.systematicReturn*100)}</dd></div><div><dt>Idiosyncratic remainder</dt><dd>{pct(security.idiosyncraticReturn*100)}</dd></div></dl>
-            <p>Systematic return is the cumulative fitted return from the proxy-factor regression. Idiosyncratic return is the arithmetic remainder. Explained variance is an in-sample statistic, not a forecast.</p>
+            <dl className="decomposition-list"><div><dt>Observed return</dt><dd>{pct(security.totalReturn*100)}</dd></div><div><dt>Systematic return contribution</dt><dd>{pp(security.systematicReturn*100)}</dd></div><div><dt>Unexplained return contribution</dt><dd>{pp(security.idiosyncraticReturn*100)}</dd></div></dl>
+            <p>Return contributions are in percentage points. Variance shares are shown separately above.</p>
           </article>
-        </section>
+        </section></details>
   </>;
 }
 
-function SecurityAnalysisWorkspace({ holdings, selectedTicker, onSelectTicker, security, portfolio, total }: { holdings: Holding[]; selectedTicker: string | null; onSelectTicker: (ticker: string) => void; security: SecurityDrilldownAnalytics | null; portfolio: PortfolioAnalytics; total: number }) {
+function SecurityAnalysisWorkspace({ holdings, selectedTicker, onSelectTicker, security, portfolio, total, history, onMethodology }: { holdings: Holding[]; selectedTicker: string | null; onSelectTicker: (ticker: string) => void; security: SecurityDrilldownAnalytics | null; portfolio: PortfolioAnalytics; total: number; history: SecurityHoldingHistory | null; onMethodology: () => void }) {
   const pricedTickers = portfolio.positions.map((position) => position.ticker);
   const holding = holdings.find((item) => item.ticker === selectedTicker) ?? null;
   const position = portfolio.positions.find((item) => item.ticker === selectedTicker);
   return <section className="security-workspace">
     <article className="panel security-selector-panel">
-      <div><span className="kicker">SELECT SECURITY</span><h2>Explore a portfolio holding</h2><p>Choose any priced position to inspect observed performance, factor decomposition, loadings and portfolio relevance.</p></div>
+      <div><span className="kicker">SELECT SECURITY</span><h2>Explore a portfolio holding</h2><p>Choose a stock to see buy-and-hold performance, its portfolio holding history and factor decomposition.</p></div>
       <label><span>PORTFOLIO SECURITY</span><select aria-label="Select security for analysis" value={selectedTicker ?? ""} onChange={(event) => onSelectTicker(event.target.value)}><option value="" disabled>Select a holding</option>{pricedTickers.map((ticker) => { const item = holdings.find((candidate) => candidate.ticker === ticker); return <option key={ticker} value={ticker}>{ticker} · {item?.name ?? ticker}</option>; })}</select></label>
       {holding && <div className="security-selection-summary"><strong>{holding.ticker}</strong><span>{holding.name} · {holding.sector}</span><b>{money(holding.value)} · {((position?.weight ?? holding.value / total) * 100).toFixed(1)}% weight</b></div>}
     </article>
-    {holding && security ? <div className="security-analysis-content"><SecurityAnalysisContent holding={holding} security={security} portfolio={portfolio} total={total} /></div> : <div className="data-state"><div><strong>Select a priced portfolio security</strong><p>The analysis workspace uses the same dates and Yahoo Finance adjusted-price data as the portfolio views.</p></div></div>}
+    {holding && security ? <div className="security-analysis-content"><SecurityAnalysisContent key={`${holding.ticker}:${security.dates[0]}:${security.dates.at(-1)}`} holding={holding} security={security} portfolio={portfolio} total={total} history={history} onMethodology={onMethodology} /></div> : <div className="data-state"><div><strong>Select a priced portfolio security</strong><p>The analysis workspace uses the same dates and Yahoo Finance adjusted-price data as the portfolio views.</p></div></div>}
   </section>;
 }
 
-function SecurityDrilldown({ holding, security, portfolio, total, onClose }: { holding: Holding; security: SecurityDrilldownAnalytics; portfolio: PortfolioAnalytics; total: number; onClose: () => void }) {
+function SecurityDrilldown({ holding, security, portfolio, total, history, onMethodology, onClose }: { holding: Holding; security: SecurityDrilldownAnalytics; portfolio: PortfolioAnalytics; total: number; history: SecurityHoldingHistory | null; onMethodology: () => void; onClose: () => void }) {
   return <div className="drilldown-backdrop" onMouseDown={onClose}>
     <aside className="security-drilldown" role="dialog" aria-modal="true" aria-labelledby="security-drilldown-title" onMouseDown={(event) => event.stopPropagation()}>
       <header className="drilldown-header">
         <div><span className="kicker">SECURITY ANALYSIS</span><div className="security-title"><h2 id="security-drilldown-title">{holding.ticker}</h2><div><strong>{holding.name}</strong><span>{holding.sector} · USD</span></div></div></div>
         <button className="drilldown-close" aria-label="Close security analysis" onClick={onClose}>×</button>
       </header>
-      <div className="drilldown-body"><SecurityAnalysisContent holding={holding} security={security} portfolio={portfolio} total={total} /></div>
+      <div className="drilldown-body"><SecurityAnalysisContent key={`${holding.ticker}:${security.dates[0]}:${security.dates.at(-1)}`} holding={holding} security={security} portfolio={portfolio} total={total} history={history} onMethodology={onMethodology} /></div>
     </aside>
   </div>;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { coveredStartingWeights, type ExcludedHolding } from "@/lib/optimizer-coverage";
 import {objectiveChoice} from "@/lib/optimizer-controls";
 import {horizonLabel} from '@/lib/forecast-horizon';
 import {useEffect,useMemo,useState} from 'react';
@@ -14,7 +15,7 @@ const defaults:ReoptimizationPolicy={infeasibleAction:'Hold existing positions',
 const bps=(x:number|undefined)=>x===undefined?'—':`${(x*10000).toFixed(2)} bps`;
 const pct=(x:number)=>`${(x*100).toFixed(2)}%`;
 function download(name:string,value:unknown){const u=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
-export default function OptimizerBacktest({runs,onRunsChange,onReviewRun,portfolioName,payload,tickers,initial,history,reference,buildModel,unavailable,modelSignature,onLoadSettings,onBusyChange,onClose,onEditSetup}:{runs:HindsightRun[];onRunsChange:(runs:HindsightRun[])=>void;onReviewRun:(id:string)=>void;portfolioName:string;payload:MarketPayload;tickers:string[];initial:number[];history?:ExamplePortfolioResult|null;reference?:PortfolioAnalytics|null;buildModel:(date:string,weights:number[])=>OptimizerInput;unavailable:string;modelSignature:string;onLoadSettings:(name:string,raw:string)=>void;onBusyChange?:(busy:boolean)=>void;onClose:()=>void;onEditSetup:()=>void}){
+export default function OptimizerBacktest({excluded=[],runs,onRunsChange,onReviewRun,portfolioName,payload,tickers,initial,history,reference,buildModel,unavailable,modelSignature,onLoadSettings,onBusyChange,onClose,onEditSetup}:{excluded?:ExcludedHolding[];runs:HindsightRun[];onRunsChange:(runs:HindsightRun[])=>void;onReviewRun:(id:string)=>void;portfolioName:string;payload:MarketPayload;tickers:string[];initial:number[];history?:ExamplePortfolioResult|null;reference?:PortfolioAnalytics|null;buildModel:(date:string,weights:number[])=>OptimizerInput;unavailable:string;modelSignature:string;onLoadSettings:(name:string,raw:string)=>void;onBusyChange?:(busy:boolean)=>void;onClose:()=>void;onEditSetup:()=>void}){
  const earliest=tickers.map(t=>payload.series[t]?.points[253]?.date??'9999').sort().at(-1)??'';
  const firstDate=[earliest,reference?.startDate??''].sort().at(-1)!;
  const lastDate=[payload.asOf,reference?.endDate].filter(Boolean).sort()[0]??'';
@@ -32,15 +33,11 @@ export default function OptimizerBacktest({runs,onRunsChange,onReviewRun,portfol
  async function run(){setError('');setBusy(true);setResult(null);try{
    if(start<firstDate || end>lastDate || end<=start) throw Error(`Choose dates between ${firstDate} and ${lastDate} with at least two trading sessions.`);
    const day=history?.days.find(d=>d.date>=start);
-   if(day && history){
-     const missing=history.tickers.filter((ticker,i)=>day.values[i]!==0 && !tickers.includes(ticker));
-     if(missing.length) throw Error(`The risk model lacks starting positions on ${day.date}: ${missing.join(", ")}. Choose a date with complete price coverage.`);
-   }
-   const starting=day?tickers.map(t=>{const i=history!.tickers.indexOf(t);return i<0?0:day.values[i]/day.nav;}):initial;
+   const starting=day?coveredStartingWeights(tickers,history!.tickers,day.values,day.nav,excluded):initial;
    const r=await backtestOptimizer(payload,tickers,start,end,starting,policy,buildModel,setProgress);
    const candidate=reference?historyWindow(reference,r.dates[0],r.dates.at(-1)!):null;
    const baseline=candidate&&JSON.stringify(candidate.dates)===JSON.stringify(r.dates)?candidate:null;
-   const settings=JSON.parse(modelSignature);const label=`${objectiveChoice(settings.objective,settings.returnAssumption)}${settings.objective==='Maximum Sharpe'?` · ${settings.returnAssumption}`:''} ${settings.forecastBookId?`· ${settings.forecastHorizon}-session return forecasts `:""}· ${settings.riskEstimator} · ${horizonLabel(settings.forecastOptions?.sessions??1)} · ${settings.riskEstimator==='Fama–French 5 + momentum'?(settings.forecastOptions?.weighting??'Equal-weight'):'Constant-covariance scaling'} · ${settings.shrinkageMode??'Automatic'}${settings.shrinkageMode==='Manual'?` ${settings.manualShrinkage}%`:''}`;
+   const settings=JSON.parse(modelSignature);const label=`${objectiveChoice(settings.objective,settings.returnAssumption)}${settings.objective==='Maximum Sharpe'?` · ${settings.returnAssumption}`:''} ${settings.forecastBookId?`· ${settings.forecastHorizon}-session return forecasts `:""}· ${settings.riskEstimator}${excluded.length?` · Excluded: ${excluded.map(h=>h.ticker).join(", ")} (cash assumption)`:""} · ${horizonLabel(settings.forecastOptions?.sessions??1)} · ${settings.riskEstimator==='Fama–French 5 + momentum'?(settings.forecastOptions?.weighting??'Equal-weight'):'Constant-covariance scaling'} · ${settings.shrinkageMode??'Automatic'}${settings.shrinkageMode==='Manual'?` ${settings.manualShrinkage}%`:''}`;
    const snapshot:HindsightRun={portfolioName,baselineCurve:baseline?.curve,riskCalibration:{bias:r.calibration.bias,windows:r.calibration.windows.length},version:1,sharpeBenchmark:payload.academicFactors?'French RF':'BIL',id:crypto.randomUUID(),name:name.trim()||`Run ${runs.length+1}`,createdAt:new Date().toISOString(),comparisonKey:JSON.stringify([tickers,r.dates,starting,dataFingerprint]),modelSignature,modelLabel:label,policy:{...policy},infeasibleDecisions:r.events.filter(e=>e.status==='Skipped: infeasible limits').length,start:r.dates[0],end:r.dates.at(-1)!,sharpe:historicalSharpe(r.dates,r.dailyReturns,payload),baselineSharpe:baseline?historicalSharpe(baseline.dates,baseline.dailyReturns,payload):null,...pathMetrics(r.curve,r.dailyReturns),trades:r.events.filter(e=>e.status==='Traded').length,turnover:r.events.filter(e=>e.status==='Traded').reduce((s,e)=>s+e.turnover,0),cost:r.totalCosts,dates:r.dates,curve:r.curve};
    save([...runs,snapshot].slice(-12));setActiveId(snapshot.id);setLatestResultId(snapshot.id);setResult(r);setSignature(config);setAudit({settings,policy:{...policy},start,end,tickers,starting,...r});
  }catch(e){setError((e as Error).message);}finally{setBusy(false);}}

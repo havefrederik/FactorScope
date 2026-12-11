@@ -5,6 +5,8 @@ import { buildAnalytics, type CovarianceForecastAnalytics, type MarketPayload, t
 import { comparisonHoldings, comparisonPresetWeights, replayStatistics, type ComparisonPreset } from "@/lib/comparison-portfolio";
 import { buildConstructionFactors, constructionMeasures, type ConstructionSnapshot } from "@/lib/portfolio-construction";
 import { comparisonHistory, historyWindow } from "@/lib/comparison-history";
+import { optimizerCoverage } from "@/lib/optimizer-coverage";
+import OptimizerCoverageNotice from "./optimizer-coverage-notice";
 import CompactRiskSummary from './compact-risk-summary';
 import ReturnRiskComparison from './return-risk-comparison';
 import type { ExamplePortfolioResult } from "@/lib/example-portfolio";
@@ -19,8 +21,12 @@ const change = (value: number, percentValue = false, precision = 2) => {
 };
 
 export type ComparisonView = "Allocation & forecast" | "Historical replay" | "Strategy tests";
-export default function PortfolioComparisonWorkspace({ comparisonView,setComparisonView,testPanel, onAdopt, initialWeights, constructionSnapshot, holdings, savedHoldings, payload, reference, forecast, onSelectTicker, renderPerformance, baselineHistory, historyMode = "daily", historyCostBps = 0, onMethodology, onHistoricalTest }: { comparisonView:ComparisonView;setComparisonView:(view:ComparisonView)=>void;testPanel:ReactNode;baselineHistory?: ExamplePortfolioResult | null; historyMode?: "daily" | "monthly" | "weekly"; historyCostBps?: number; onMethodology?: () => void; onHistoricalTest?: () => void; onAdopt?:(weights:Record<string,number>)=>void; initialWeights?:Record<string,number>; constructionSnapshot?:ConstructionSnapshot; holdings: ComparisonHolding[]; savedHoldings: ComparisonHolding[]; payload: MarketPayload; reference: PortfolioAnalytics; forecast?: CovarianceForecastAnalytics | null; onSelectTicker: (ticker: string) => void; renderPerformance: (current: PortfolioAnalytics, alternative: PortfolioAnalytics) => ReactNode }) {
+export default function PortfolioComparisonWorkspace({ comparisonView,setComparisonView,testPanel, onAdopt, initialWeights, constructionSnapshot, holdings:sourceHoldings, savedHoldings:sourceSavedHoldings, payload, reference, forecast, onSelectTicker, renderPerformance, baselineHistory, historyMode = "daily", historyCostBps = 0, onMethodology, onHistoricalTest }: { comparisonView:ComparisonView;setComparisonView:(view:ComparisonView)=>void;testPanel:ReactNode;baselineHistory?: ExamplePortfolioResult | null; historyMode?: "daily" | "monthly" | "weekly"; historyCostBps?: number; onMethodology?: () => void; onHistoricalTest?: () => void; onAdopt?:(weights:Record<string,number>)=>void; initialWeights?:Record<string,number>; constructionSnapshot?:ConstructionSnapshot; holdings: ComparisonHolding[]; savedHoldings: ComparisonHolding[]; payload: MarketPayload; reference: PortfolioAnalytics; forecast?: CovarianceForecastAnalytics | null; onSelectTicker: (ticker: string) => void; renderPerformance: (current: PortfolioAnalytics, alternative: PortfolioAnalytics) => ReactNode }) {
   const isReplay = comparisonView === "Historical replay";
+  const coverageForecast=constructionSnapshot?.forecast??forecast;
+  const coverage=useMemo(()=>coverageForecast?optimizerCoverage(sourceHoldings,coverageForecast.tickers):{holdings:sourceHoldings,excluded:[],excludedValue:0},[sourceHoldings,coverageForecast]);
+  const holdings=coverage.holdings;
+  const savedHoldings=useMemo(()=>coverageForecast?optimizerCoverage(sourceSavedHoldings,coverageForecast.tickers).holdings:sourceSavedHoldings,[sourceSavedHoldings,coverageForecast]);
   const [detailView, setDetailView] = useState<"Factor changes" | "Concentration">("Factor changes");
   const [savedComparisons, setSavedComparisons] = useState<{name:string; weights:Record<string,number>; start:string; end:string; borrowing:boolean}[]>([]);
   const [saveName,setSaveName] = useState("");
@@ -82,6 +88,7 @@ export default function PortfolioComparisonWorkspace({ comparisonView,setCompari
   const currentCash = holdings.filter(item => item.ticker === "CASH").reduce((sum, item) => sum + item.value, 0);
   const changedCount = stocks.filter(item => Math.abs((weights[item.ticker] ?? 0) - item.value / total) > .00005).length;
   return <section className={`compare-workspace ${isReplay ? "compare-replay" : "compare-review"}`}>
+    {comparisonView!=="Strategy tests"&&<OptimizerCoverageNotice excluded={coverage.excluded}/>}
     <div className="compare-view-switch"><div className="compare-detail-tabs" role="tablist" aria-label="Comparison view">{(["Allocation & forecast", "Historical replay", "Strategy tests"] as const).map(tab=><button key={tab} role="tab" aria-selected={comparisonView===tab} className={comparisonView===tab?"active":""} onClick={()=>setComparisonView(tab)}>{tab}</button>)}</div>{onHistoricalTest&&<button className="compare-hindsight-link" onClick={onHistoricalTest}>Test through history →</button>}</div>
     {comparisonView==="Strategy tests" ? testPanel : <><section className="panel compare-controls" aria-label="Comparison controls">
       <div className="compare-period-row">

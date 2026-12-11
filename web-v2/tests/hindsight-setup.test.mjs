@@ -38,5 +38,13 @@ test('One optimizer exposes a dated proposal and a collapsible historical test w
     assert.match(optimizer,/Optimize as of/);
     assert.match(hindsight,/Bounds apply to each proposed allocation/);
     assert.doesNotMatch(hindsight,/<th>Proposed<\/th>|<th>Trade value<\/th>/);
+    const run={id:'one',name:'Run 1',comparisonKey:'same',start:dates[253],end:dates.at(-1),modelLabel:'Maximum diversification · Proportional to total volatility · Fama–French 5 + momentum · Excluded: TECH (cash assumption) · Next 5 sessions · Responsive · Automatic',modelSignature:'{}',policy:{interval:'Monthly',trigger:'Interval',minHoldingSessions:21,infeasibleAction:'Hold existing positions'},sharpe:1.79,sharpeBenchmark:'French RF',baselineSharpe:1.82,totalReturn:1.9177,volatility:.1336,maxDrawdown:-.0848,trades:32,turnover:15.5892,cost:.0153,riskCalibration:{bias:1.94,windows:32}};
+    const saved=renderToStaticMarkup(React.createElement(Optimizer,{...props,historyTestOpen:true,runs:[run]}));
+    assert.match(saved,/price history · 1 run</);assert.doesNotMatch(saved,/1 runs/);
+    assert.match(saved,/<th scope="row">Run 1<\/th>/);
+    assert.match(saved,/<tr class="hindsight-run-details"><td colSpan="12"><span>Maximum diversification/);
+    assert.equal((saved.match(/>Load setup<\/button>/g)||[]).length,1);
+    assert.equal((saved.match(/>View in Compare<\/button>/g)||[]).length,1);
+
   }finally{await rm(directory,{recursive:true,force:true});}
 });

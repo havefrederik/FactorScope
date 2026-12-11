@@ -73,7 +73,7 @@ test('optimizer and comparison render covered stocks, an explicit warning and us
   const directory=await mkdtemp(new URL('../.coverage-render-',import.meta.url));
   try{
     const components={};
-    for(const name of ['portfolio-optimizer','portfolio-comparison']){
+    for(const name of ['portfolio-optimizer','portfolio-comparison','portfolio-data-notice']){
       const outfile=`${directory}/${name}.mjs`;
       await build({entryPoints:[fileURLToPath(new URL(`../app/${name}.tsx`,import.meta.url))],outfile,bundle:true,platform:'node',format:'esm',packages:'external',jsx:'automatic',alias:{'@':fileURLToPath(new URL('..',import.meta.url))},logLevel:'silent'});
       components[name]=(await import(outfile)).default;
@@ -86,6 +86,22 @@ test('optimizer and comparison render covered stocks, an explicit warning and us
       assert.match(html,/aria-label="AAA min weight"/);assert.doesNotMatch(html,/aria-label="TECH min weight"|Optimizer risk data unavailable/);
       assert.match(html,/aria-label="Optimizer net exposure target"[^>]*value="80"/);
     }
+    const DataNotice=components['portfolio-data-notice'];
+    const noticeProps={holdings,missingPrices:['TECH'],riskTickers:forecast.tickers,onRetry:noop};
+    for(const historyTestOpen of [false,true]){
+      const page=renderToStaticMarkup(React.createElement(React.Fragment,null,
+        React.createElement(DataNotice,noticeProps),
+        React.createElement(components['portfolio-optimizer'],{...props,historyTestOpen,showCoverageNotice:false})));
+      assert.equal((page.match(/Partial coverage/g)||[]).length,1);
+      assert.match(page,/TECH.*\$15 net value/);assert.match(page,/2 eligible assets/);
+    }
+    const priceOnly=renderToStaticMarkup(React.createElement(DataNotice,{...noticeProps,riskTickers:undefined}));
+    assert.equal((priceOnly.match(/Partial coverage/g)||[]).length,1);assert.match(priceOnly,/TECH: price history unavailable/);
+    const extraModelGap=renderToStaticMarkup(React.createElement(DataNotice,{...noticeProps,riskTickers:['AAA']}));
+    assert.equal((extraModelGap.match(/Partial coverage/g)||[]).length,1);assert.match(extraModelGap,/BBB, TECH.*\$55 net value/);
+    assert.equal(renderToStaticMarkup(React.createElement(DataNotice,{...noticeProps,missingPrices:[],riskTickers:[...tickers,'TECH']})),'');
+    const failed=renderToStaticMarkup(React.createElement(DataNotice,{...noticeProps,error:'Prices could not load'}));
+    assert.match(failed,/role="alert".*Connection issue/);assert.match(failed,/>Retry</);assert.doesNotMatch(failed,/Partial coverage/);
     const empty=renderToStaticMarkup(React.createElement(components['portfolio-optimizer'],{...props,forecast:null}));
     assert.match(empty,/No stocks have sufficient aligned risk history/);
     const duplicate=renderToStaticMarkup(React.createElement(components['portfolio-optimizer'],{...props,holdings:[...holdings,holdings[0]]}));
@@ -95,5 +111,10 @@ test('optimizer and comparison render covered stocks, an explicit warning and us
     assert.match(html,/Partial coverage/);assert.match(html,/TECH.*\$15 net value/);
     assert.match(html,/aria-label="AAA alternative weight"/);assert.doesNotMatch(html,/aria-label="TECH alternative weight"|Risk data does not cover every asset/);
     assert.match(html,/<th>CASH<\/th><td>20.0%<\/td><td>20.0%<\/td>/);
+    const combined=renderToStaticMarkup(React.createElement(React.Fragment,null,
+      React.createElement(DataNotice,noticeProps),
+      React.createElement(components['portfolio-comparison'],{showCoverageNotice:false,comparisonView:'Allocation & forecast',setComparisonView:noop,testPanel:null,holdings,savedHoldings:holdings,payload,forecast,reference,onSelectTicker:noop,renderPerformance:noop})));
+    assert.equal((combined.match(/Partial coverage/g)||[]).length,1);assert.match(combined,/TECH.*\$15 net value/);
+
   }finally{await rm(directory,{recursive:true,force:true});}
 });

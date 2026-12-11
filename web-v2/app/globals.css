@@ -1090,3 +1090,44 @@
  .security-overlay-controls{gap:10px 14px;padding:12px}.security-overlay-controls>span{width:100%}
  .security-decomposition .decomposition-toolbar{height:auto;min-height:42px;flex-wrap:wrap;padding:6px 12px}
 }
+
+/* About is a technical reference, with a compact introduction and topic navigation. */
+.about-page-head{max-width:1440px;margin:0 auto 24px;padding-top:8px}
+.about-page-head .kicker{display:none}
+.about-page-head h1{font-size:28px;line-height:1.2;margin:0 0 8px;letter-spacing:-.025em}
+.about-page-head p{font-size:16px;margin:0;line-height:1.5}
+.about-guide{grid-template-columns:220px minmax(0,1fr);gap:24px}
+.guide-nav{gap:2px;padding:4px 0}
+.guide-nav>strong{font-size:12px;letter-spacing:.08em;margin-bottom:8px}
+.guide-nav a{font-size:14px;padding:10px 12px}
+.guide-section{padding:24px}
+.guide-section h2{font-size:23px}
+.guide-section h3{font-size:18px}
+.guide-section p,.guide-section li,.guide-section dd,.guide-section details p{font-size:16px;line-height:1.6}
+.guide-section summary,.guide-definitions dt{font-size:16px}
+.guide-section table,.guide-section code{font-size:14px}
+.guide-section thead th,.guide-section caption{font-size:13px}
+.about-calculations .guide-table-wrap{margin:18px 0}
+.about-calculations tbody th{width:20%;min-width:145px}
+.about-calculations tbody td{width:40%}
+.about-calculations .about-interpretation{font-size:14px;line-height:1.6;margin-bottom:0}
+@media(max-width:1000px){.about-guide{grid-template-columns:1fr}.guide-nav{grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line);padding-bottom:12px}.guide-section{padding:20px}}
+@media(max-width:600px){.about-page-head h1{font-size:25px}.guide-section{padding:18px}.about-calculations .guide-table-wrap{border:0}.about-calculations table{min-width:0}.about-calculations thead{display:none}.about-calculations tbody,.about-calculations tr,.about-calculations th,.about-calculations td{display:block;width:auto}.about-calculations tbody th{width:auto;padding:16px 0 4px;min-width:0}.about-calculations tbody td{width:auto;border:0;padding:4px 0}.about-calculations tbody td:last-child{padding-bottom:16px;color:var(--muted)}}
+
+/* Saved runs: keep descriptive setup text out of numeric columns. */
+.hindsight-comparison-controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px 20px;padding:14px}
+.hindsight-comparison-controls label{display:grid;gap:8px;font-size:13px;color:var(--muted);max-width:100%}
+.hindsight-comparison-controls select{max-width:100%;min-height:36px;padding:8px 12px;border:1px solid var(--line2);border-radius:4px;background:var(--bg);color:var(--text);font-size:14px}
+.hindsight-comparison-controls>span{font-size:13px;line-height:1.5;color:var(--muted);padding-bottom:8px}
+.hindsight-table-scroll .hindsight-table{min-width:1200px;width:100%;font-variant-numeric:tabular-nums}
+.hindsight-table-scroll .hindsight-table th:first-child{min-width:100px;max-width:200px;white-space:normal;overflow-wrap:anywhere}
+.hindsight-table-scroll .hindsight-table td,.hindsight-table-scroll .hindsight-table th{vertical-align:top}
+.hindsight-table-scroll .hindsight-table tbody td,.hindsight-table-scroll .hindsight-table tbody th{font-size:14px}
+.hindsight-table-scroll .hindsight-table thead th{font-size:12px}
+.hindsight-table-scroll .hindsight-table tbody td:not(:last-child){text-align:right}
+.hindsight-table-scroll .hindsight-table thead th:not(:first-child):not(:last-child){text-align:right}
+.hindsight-table-scroll .hindsight-table small{white-space:normal;line-height:1.45;max-width:150px}
+.hindsight-run-actions{display:flex;gap:8px;justify-content:flex-end}
+.hindsight-run-actions button{font-size:13px}
+.hindsight-table-scroll .hindsight-table .hindsight-run-details td{white-space:normal;border-top:0;border-bottom:1px solid var(--line);padding:0 12px 16px;font-size:13px;line-height:1.6;color:var(--muted);text-align:left}
+.hindsight-run-details span{display:block;overflow-wrap:anywhere}

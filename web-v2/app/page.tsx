@@ -1,6 +1,7 @@
 "use client";
 
-import {academicRisk,withPublishedFactors} from '@/lib/academic-factors';
+import {academicRisk,withPublishedFactors,type AcademicFactors} from '@/lib/academic-factors';
+import {DataRequestError,requestData} from '@/lib/data-request';
 import {defaultForecastOptions} from '@/lib/forecast-horizon';
 import SecurityChartOverlays from "./security-holding-chart";
 import {securityHoldingHistory, securityPortfolioDecomposition, alignSecurityOverlay, type SecurityHoldingHistory} from "@/lib/security-holding-history";
@@ -502,6 +503,7 @@ export default function Home() {
   const [shortBorrowRate,setShortBorrowRate]=useState(1);
   const editorRef=useRef<HTMLDivElement|null>(null);
   const marketRequest=useRef(0);
+  const marketAbort=useRef<AbortController|null>(null);
 
   const isPublishedFund=portfolioSource==="demo"&&demoKey==="published-market-neutral";
   const isArchivedPortfolio=portfolioSource==="demo"&&demoKey==="published-dow";
@@ -514,10 +516,7 @@ export default function Home() {
     if(!isResearch||!routeReady||account)return;
     const controller=new AbortController();
     setAccountError("");
-    fetch("/data/portfolio-18.json",{signal:controller.signal}).then(async r=>{
-      if(!r.ok)throw Error("Default Portfolio’s dated holdings could not be loaded.");
-      return r.json() as Promise<ResearchAccount>;
-    }).then(setAccount).catch(e=>{if(!controller.signal.aborted)setAccountError((e as Error).message);});
+    requestData<ResearchAccount>("/data/portfolio-18.json","Default Portfolio’s dated holdings",{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setAccount(value);}).catch(e=>{if(!controller.signal.aborted)setAccountError((e as Error).message);});
     return ()=>controller.abort();
   },[routeReady,isResearch,account,accountRetry]);
   const isExample=portfolioSource==="demo"&&demoKey==="example";
@@ -533,7 +532,7 @@ export default function Home() {
   const aiOverview=aiResult.data;
   useEffect(()=>{
     if(!isAI)return;const controller=new AbortController();setAiCoverageError("");
-    fetch("https://factorscope-v2.frede2200.chatgpt.site/api/statistical-model",{signal:controller.signal}).then(async response=>{if(!response.ok)throw Error("AI basket history could not be loaded.");const body=await response.json() as StatisticalMetadata;if(!body.aiCoverage?.length)throw Error("AI basket history is being updated. Please retry shortly.");return body}).then(setAiMetadata).catch(e=>{if(!controller.signal.aborted)setAiCoverageError((e as Error).message)});
+    requestData<StatisticalMetadata>("https://factorscope-v2.frede2200.chatgpt.site/api/statistical-model","AI basket history",{signal:controller.signal}).then(body=>{if(!body.aiCoverage?.length)throw Error("AI basket history is being updated. Please retry shortly.");if(!controller.signal.aborted)setAiMetadata(body);}).catch(e=>{if(!controller.signal.aborted)setAiCoverageError((e as Error).message)});
     return()=>controller.abort();
   },[isAI,aiCoverageRetry]);
   const researchData=useMemo(()=>isResearch&&account&&marketData?researchPortfolio(account,marketData,exampleMonth+"-01"):null,[isResearch,account,marketData,exampleMonth]);
@@ -587,25 +586,21 @@ export default function Home() {
   const tickerKey = isExample?exampleUniverse.join("|"):[...new Set([...customHoldings, ...baselineHoldings].map((holding) => holding.ticker))].join("|");
   const loadMarketData = useCallback(async () => {
     const request=++marketRequest.current;
+    marketAbort.current?.abort();
     if(!routeReady)return;
     if(isArchivedPortfolio){setMarketData(null);setDataError(null);setLoading(false);return;}
+    const controller=new AbortController();marketAbort.current=controller;
     setLoading(true); setMarketData(null); setDataError(null); setDataErrorKind("connection");
     try {
       const requested = tickerKey.split("|").filter(Boolean);
       const universe = priceUniverse(requested);
       const supplied = universe.filter(t => uploadedPrices?.series[normalizeYahooSymbol(t)]);
-      const [response,factorResponse] = await Promise.all([
-        fetch("/api/market-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tickers: requested, supplied, years: isResearch ? Math.max(5,new Date().getUTCFullYear()-2020) : isExample ? 5 : 10 }) }),
-        fetch("/api/academic-factors")
+      const [rawPayload,published] = await Promise.all([
+        requestData<MarketPayload>("/api/market-data", "Price history", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tickers: requested, supplied, years: isResearch ? Math.max(5,new Date().getUTCFullYear()-2020) : isExample ? 5 : 10 }), signal:controller.signal }),
+        requestData<AcademicFactors>("/api/academic-factors", "Published factor data", {signal:controller.signal})
       ]);
-      const [rawPayload,published] = await Promise.all([response.json(),factorResponse.json()]);
-      if(!factorResponse.ok)throw Error(published.error||"Published factors are unavailable. Retry to restore the common analysis period.");
-      const payload = rawPayload.error?rawPayload as MarketPayload:withPublishedFactors(withUploadedPrices(rawPayload,uploadedPrices,universe),published);
-      if(request!==marketRequest.current)return;
-      if (!response.ok || payload.error) {
-        setDataErrorKind(response.status >= 400 && response.status < 500 && response.status !== 429 ? "request" : "connection");
-        throw new Error(payload.error || "Market data request failed.");
-      }
+      if(request!==marketRequest.current||controller.signal.aborted)return;
+      const payload = withPublishedFactors(withUploadedPrices(rawPayload,uploadedPrices,universe),published);
       const availableEnd = [payload.asOf || payload.series.SPY?.points.at(-1)?.date || "", ...(isResearch?[diversificationThrough]:[])].sort()[0];
       const availableStart = payload.factorStartDate || payload.series.SPY?.points[0]?.date || "";
       const defaultStartDate = new Date(`${availableEnd}T00:00:00Z`);
@@ -615,14 +610,16 @@ export default function Home() {
       setAnalysisStart((current) => current && current >= availableStart && current < availableEnd ? current : (defaultStart < availableStart ? availableStart : defaultStart));
       setMarketData(payload);
     } catch (error) {
-      if(request!==marketRequest.current)return;
+      if(request!==marketRequest.current||controller.signal.aborted)return;
+      controller.abort();
+      if(error instanceof DataRequestError&&error.status!==null)setDataErrorKind(error.status>=400&&error.status<500&&error.status!==408&&error.status!==429?"request":"connection");
       setDataError(error instanceof Error ? error.message : "Unable to load Yahoo Finance data.");
     } finally { if(request===marketRequest.current)setLoading(false); }
   }, [tickerKey,isArchivedPortfolio,isExample,isResearch,routeReady,uploadedPrices]);
 
   // Synchronize the current ticker set with the external market-data service.
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void loadMarketData(); }, [loadMarketData]);
+  useEffect(() => { void loadMarketData(); return()=>marketAbort.current?.abort(); }, [loadMarketData]);
   useEffect(() => {
     if (!selectedTicker || view === "Security Analysis") return;
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setSelectedTicker(null); };

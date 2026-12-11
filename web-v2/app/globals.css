@@ -1131,3 +1131,6 @@
 .hindsight-run-actions button{font-size:13px}
 .hindsight-table-scroll .hindsight-table .hindsight-run-details td{white-space:normal;border-top:0;border-bottom:1px solid var(--line);padding:0 12px 16px;font-size:13px;line-height:1.6;color:var(--muted);text-align:left}
 .hindsight-run-details span{display:block;overflow-wrap:anywhere}
+
+.risk-summary-coverage{margin:0;padding:12px 14px;border-bottom:1px solid var(--line);background:#102125;color:var(--muted);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.risk-summary-coverage strong{color:var(--text);font-weight:600;display:block;margin-bottom:4px}

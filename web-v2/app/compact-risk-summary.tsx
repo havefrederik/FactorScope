@@ -3,13 +3,14 @@ import {useState} from 'react';
 import type {CovarianceForecastAnalytics} from '@/lib/analytics';
 import {portfolioRiskSummary} from '@/lib/portfolio-risk-summary';
 import {horizonLabel} from '@/lib/forecast-horizon';
+import type {ExcludedHolding} from '@/lib/optimizer-coverage';
 
 const pct=(v:number|null)=>v===null?'—':`${(Math.abs(v)<.00005?0:100*v).toFixed(1)}%`;
 const num=(v:number|null)=>v===null?'—':(Math.abs(v)<.0005?0:v).toFixed(2);
 const usd=(v:number|null)=>v===null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',notation:'compact',maximumFractionDigits:2}).format(Math.abs(v)<.5?0:v);
 type Summary=ReturnType<typeof portfolioRiskSummary>;
-type Props={forecast:CovarianceForecastAnalytics|null;weights:Record<string,number>;capital:number;alternative?:Record<string,number>;alternativeLabel?:string;error?:string;onSelectTicker?:(ticker:string)=>void;onMethodology?:()=>void};
-export default function CompactRiskSummary({forecast,weights,capital,alternative,alternativeLabel='Proposed',error,onSelectTicker,onMethodology}:Props){
+type Props={excludedHoldings?:ExcludedHolding[];forecast:CovarianceForecastAnalytics|null;weights:Record<string,number>;capital:number;alternative?:Record<string,number>;alternativeLabel?:string;error?:string;onSelectTicker?:(ticker:string)=>void;onMethodology?:()=>void};
+export default function CompactRiskSummary({excludedHoldings=[],forecast,weights,capital,alternative,alternativeLabel='Proposed',error,onSelectTicker,onMethodology}:Props){
   const [basis,setBasis]=useState<'capital'|'gross'>('capital');
   let current:Summary|null=null,after:Summary|null=null,issue=error;
   try{if(forecast&&!issue){current=portfolioRiskSummary(forecast,weights,capital,basis);if(alternative)after=portfolioRiskSummary(forecast,alternative,capital,basis)}}catch(e){issue=(e as Error).message}
@@ -34,6 +35,7 @@ export default function CompactRiskSummary({forecast,weights,capital,alternative
     <header className="risk-summary-heading"><h3>{alternative?'Before & after risk':'Forecast risk'}</h3><div className="risk-summary-basis" role="group" aria-label="Risk display basis"><button title="Use net portfolio capital as the denominator" aria-pressed={basis==='capital'} onClick={()=>setBasis('capital')}>% Capital</button><button title="Use absolute stock exposure, excluding cash, as the denominator" aria-pressed={basis==='gross'} onClick={()=>setBasis('gross')}>% Gross</button></div></header>
     <div className="risk-summary-context">{forecast?`${forecast.asOf} · ${forecast.modelLabel??'CM-IEWMA'}`:'Forecast unavailable'}</div>
     {!current||alternative&&!after?<p className="risk-summary-unavailable" role="status">{issue||'Complete dated risk data is unavailable for these holdings.'}</p>:<>
+      {excludedHoldings.length>0&&<p className="risk-summary-coverage" role="status" aria-label="Forecast coverage"><strong>Partial coverage</strong> {excludedHoldings.map(h=>h.ticker).join(", ")} excluded from forecast risk. {usd(excludedHoldings.reduce((sum,h)=>sum+h.value,0))} net value treated as calculation cash; other stock weights are unchanged.</p>}
       <div className="risk-summary-basis-notice" role="status">{basisNotice}</div>
       <div className="risk-summary-table"><table><thead><tr><th>Measure</th><th>{alternative?'Current':`${basisName} basis`}<small>{alternative?`${basisName} · `:''}{usd(basisDollars(current))}</small></th>{after&&<><th>{alternativeLabel}<small>{basisName} · {usd(basisDollars(after))}</small></th><th>Change</th></>}</tr></thead><tbody>{rows.map(row=><tr key={row.label}><th>{row.label}</th><td>{row.value(current!)}{row.detail&&<small>{row.detail(current!)}</small>}</td>{after&&<><td>{row.value(after)}{row.detail&&<small>{row.detail(after)}</small>}</td><td>{row.delta?.(current!,after)??'—'}</td></>}</tr>)}</tbody></table></div>
       <details className="risk-summary-contributors"><summary>Largest risk contributors</summary><table><thead><tr><th>Stock</th><th>Current</th>{after&&<th>{alternativeLabel}</th>}</tr></thead><tbody>{(after??current).contributors.slice(0,5).map(p=>{const before=current!.contributors.find(c=>c.ticker===p.ticker)?.riskShare??(current!.annualDollarRisk>1e-8?0:null);return <tr key={p.ticker}><th>{onSelectTicker?<button onClick={()=>onSelectTicker(p.ticker)}>{p.ticker} ↗</button>:p.ticker}</th><td>{pct(before)}</td>{after&&<td>{pct(p.riskShare)}</td>}</tr>})}</tbody></table></details>

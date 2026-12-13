@@ -410,7 +410,6 @@
 .exposure-precision select,.exposure-export{border:1px solid #36515f;border-radius:4px;background:#111e26;color:#c9dce6;padding:6px 8px;font:inherit;font-size:11px}
 .exposure-export{cursor:pointer;color:var(--cyan)}
 .exposure-inspector{display:flex;gap:12px 24px;align-items:center;flex-wrap:wrap;min-height:62px;padding:10px 14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:#0d171e;box-sizing:border-box}
-.exposure-inspector>p{margin:0;color:#9ab0bd;font-size:11px;line-height:1.5}
 .exposure-inspector>div{display:grid;gap:5px}
 .exposure-inspector strong{color:#d4e4ec;font-size:12px;font-weight:500}
 .exposure-inspector span,.exposure-inspector small{font-size:10px;color:#93acbb}

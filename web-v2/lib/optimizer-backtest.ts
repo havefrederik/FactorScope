@@ -1,3 +1,4 @@
+import {benchmarkPath,benchmarkResults,trackingRisk,trackingVariance,type BenchmarkId} from './tracking-benchmark.ts';
 import {calibrateRisk,type RiskCheck} from './forecast-calibration.ts';
 import type { MarketPayload } from './analytics.ts';
 import { optimizePortfolio, type OptimizerInput } from './portfolio-optimizer.ts';
@@ -12,7 +13,7 @@ const variance=(w:number[],c:number[][])=>w.reduce((s,v,i)=>s+v*c[i].reduce((q,x
 function bucket(date:string,interval:ReoptimizationPolicy['interval']){const d=new Date(date+'T00:00:00Z');return interval==='Daily'?date:interval==='Weekly'?Math.floor((+d+3*86400000)/(7*86400000)):interval==='Quarterly'?date.slice(0,4)+'-'+Math.floor(d.getUTCMonth()/3):date.slice(0,7);}
 /** Decisions use close t information, execute at t+1 close, and earn returns from t+2.
  * The caller must construct a dated risk model; no end-of-window covariance is reused. */
-export async function backtestOptimizer(payload:MarketPayload,tickers:string[],start:string,end:string,initial:number[],policy:ReoptimizationPolicy,model:(date:string,weights:number[])=>OptimizerInput,onProgress?:(fraction:number)=>void){
+export async function backtestOptimizer(payload:MarketPayload,tickers:string[],start:string,end:string,initial:number[],policy:ReoptimizationPolicy,model:(date:string,weights:number[],context?:{benchmarkWeights:number[];sessions?:21})=>OptimizerInput,onProgress?:(fraction:number)=>void,benchmarkId?:BenchmarkId){
  if(![policy.drift,policy.volatility,policy.costBps,policy.riskAversion,policy.horizon,policy.borrowRate,policy.financingRate].every(Number.isFinite)||policy.costBps<0||policy.costBps>1000||policy.drift<0||policy.volatility<0||policy.horizon<1||policy.riskAversion<=0||policy.borrowRate<0||policy.financingRate<0)throw Error('Check the rebalance and cost settings.');
  if(policy.infeasibleAction!==undefined&&!['Hold existing positions','Stop the run'].includes(policy.infeasibleAction))throw Error('Choose how to handle an infeasible rebalance.');
  const hold=policy.minHoldingSessions??0,every=policy.intervalSessions??21;
@@ -23,6 +24,9 @@ export async function backtestOptimizer(payload:MarketPayload,tickers:string[],s
  for(const map of prices)if(dates.some(d=>!(map.get(d)!>0)))throw Error('Every selected security needs complete price coverage for the test period. Choose a later start.');
  if(dates.some(d=>!(cashPrices.get(d)!>0)))throw Error('The test requires a complete BIL cash benchmark.');
  if(initial.length!==tickers.length||initial.some(v=>!Number.isFinite(v)))throw Error('Invalid starting allocation.');
+ const benchmark=benchmarkId?benchmarkPath(payload,tickers,initial,benchmarkId,dates,policy):null;
+ const monthlyForecasts=new Map<string,{date:string;value:number|null;error?:string}>();
+ const datedModel=(d:number,weights:number[],sessions?:21)=>model(dates[d],weights,benchmark?{benchmarkWeights:benchmark.weightsHistory[d],sessions}:undefined);
  let values=initial.slice(),cash=1-initial.reduce((s,v)=>s+v,0),nav=1,lastTarget=initial.slice(),pending:{date:string;target:number[];vol:number;review:Pick<ReoptimizationEvent,'currentVolatility'|'riskBenefit'|'estimatedCost'>}|null=null;
  const riskChecks:RiskCheck[]=[];
  const curve=[1],events:ReoptimizationEvent[]=[],weightsHistory=[initial.slice()];let decisions=0,totalCosts=0,lastExecution=-Infinity,holdingChecksSkipped=0;
@@ -38,7 +42,14 @@ export async function backtestOptimizer(payload:MarketPayload,tickers:string[],s
    if(!(nav>0)||!Number.isFinite(nav))throw Error(`Capital exhausted on ${dates[d]}.`);curve.push(nav);weightsHistory.push(values.map(v=>v/nav));
   }
   if(d===dates.length-1)break;
-  const current=values.map(v=>v/nav),scheduled=d===0||(policy.interval!=='Once'&&(policy.interval==='Every N sessions'?d%every===0:bucket(dates[d],policy.interval)!==bucket(dates[d-1],policy.interval)));
+  const current=values.map(v=>v/nav);
+  if(benchmark&&dates[d+1]&&(d===0||dates[d+1].slice(0,7)!==dates[d].slice(0,7))){
+   const month=dates[d+1].slice(0,7);
+   try{const check=datedModel(d,current,21),risk=check.trackingBenchmark??trackingRisk(check.covariance,benchmark.weightsHistory[d]);
+    monthlyForecasts.set(month,{date:dates[d],value:Math.sqrt(trackingVariance(current,check.covariance,risk)*21/252)});
+   }catch(e){monthlyForecasts.set(month,{date:dates[d],value:null,error:e instanceof Error?e.message:'Forecast unavailable.'});}
+  }
+  const scheduled=d===0||(policy.interval!=='Once'&&(policy.interval==='Every N sessions'?d%every===0:bucket(dates[d],policy.interval)!==bucket(dates[d-1],policy.interval)));
   // Holding time measures completed return intervals between executions. A new
   // target decided today executes tomorrow, so it may be eligible one day early.
   if(d>0&&(policy.interval==='Once'||d+1-lastExecution<hold)){
@@ -49,10 +60,10 @@ export async function backtestOptimizer(payload:MarketPayload,tickers:string[],s
   const drift=Math.max(...current.map((v,i)=>Math.abs(v-lastTarget[i])))>=policy.drift;
   let input:OptimizerInput|undefined;
   const needsRisk=policy.trigger==='Volatility ceiling'||policy.trigger==='Interval or threshold';
-  if(needsRisk)input=model(dates[d],current);
+  if(needsRisk)input=datedModel(d,current);
   const breached=needsRisk&&Math.sqrt(Math.max(0,variance(current,input!.covariance)))>policy.volatility;
   const trigger=d===0||policy.interval!=='Once'&&(policy.trigger==='Interval'?scheduled:policy.trigger==='Weight drift'?drift:policy.trigger==='Volatility ceiling'?breached:scheduled||drift||breached);
-  if(trigger){input??=model(dates[d],current);decisions++;
+  if(trigger){input??=datedModel(d,current);decisions++;
    riskChecks.push({index:d,sessions:input.riskHorizonSessions??1,weights:current.slice(),annualVariance:variance(current,input.covariance),excess:input.riskReturnBasis==='excess'});
    if (input.objective === "Maximum Sharpe" && input.returnInputKind === "forecasts" && !input.expectedReturns?.some(v=>Math.abs(v)>1e-12)) {
     events.push({decisionDate:dates[d],executionDate:"",status:"Skipped: no active non-zero forecast",turnover:0,cost:0,forecastVolatility:Math.sqrt(Math.max(0,variance(current,input.covariance))),weights:current.slice()});
@@ -67,7 +78,9 @@ export async function backtestOptimizer(payload:MarketPayload,tickers:string[],s
    if(solved.status!=='Solved')throw Error(`${dates[d]}: ${solved.message} The run stopped; incomplete results are not saved.`);
    const turnover=solved.weights.reduce((s,w,i)=>s+Math.abs(w-current[i]),0),cost=turnover*policy.costBps/10000;
    // Risk-only certainty-equivalent gain; never interprets relative scores as forecast returns.
-   const riskGain=riskReductionValue(variance(current,input.covariance),variance(solved.weights,input.covariance),policy.riskAversion,policy.horizon);
+   const referenceRisk=input.trackingBenchmark??trackingRisk(input.covariance,input.referenceWeights??input.current);
+   const valuedVariance=(w:number[])=>input!.objective==='Minimum tracking error'?trackingVariance(w,input!.covariance,referenceRisk):variance(w,input!.covariance);
+   const riskGain=riskReductionValue(valuedVariance(current),valuedVariance(solved.weights),policy.riskAversion,policy.horizon);
    const review={currentVolatility:solved.currentVolatility,...(policy.costGate?{riskBenefit:riskGain}:{}),estimatedCost:cost};
    if(policy.costGate&&riskGain<=cost){events.push({decisionDate:dates[d],executionDate:'',status:'Skipped: cost gate',turnover,cost:0,forecastVolatility:solved.volatility,weights:current,...review});}
    else if(turnover>1e-7)pending={date:dates[d],target:solved.weights,vol:solved.volatility,review};
@@ -78,5 +91,5 @@ export async function backtestOptimizer(payload:MarketPayload,tickers:string[],s
  if(decisions>0 && events.length===decisions && events.every(e=>e.status==="Skipped: no active non-zero forecast")) throw Error("No decision had an active non-zero forecast. Check the test dates, forecast horizon and tickers.");
  const rf=new Map(payload.academicFactors?.rows.map(r=>[r.date,r.rf])??[]);
  const calibration=calibrateRisk(riskChecks,dates,prices.map(map=>dates.slice(1).map((date,i)=>map.get(date)!/map.get(dates[i])!-1)),dates.slice(1).map(d=>rf.get(d)));
- onProgress?.(1);return {calibration,dates,curve,dailyReturns:curve.slice(1).map((v,i)=>v/curve[i]-1),events,decisions,totalCosts,holdingChecksSkipped,weightsHistory};
+ onProgress?.(1);return {benchmark:benchmark&&benchmarkId?benchmarkResults(benchmarkId,dates,curve,benchmark,monthlyForecasts,calendar):undefined,calibration,dates,curve,dailyReturns:curve.slice(1).map((v,i)=>v/curve[i]-1),events,decisions,totalCosts,holdingChecksSkipped,weightsHistory};
 }

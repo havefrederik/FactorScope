@@ -1,5 +1,6 @@
+import type {TrackingRisk} from './tracking-benchmark.ts';
 export type ExposureLimit={name:string;values:number[];min:number|null;max:number|null};
-export type OptimizerInput={returnInputKind?:"preferences"|"forecasts";riskHorizonSessions?:number;riskReturnBasis?:'excess'|'total';covariance:number[][];current:number[];objective:"Minimum volatility"|"Maximum Sharpe"|"Minimum tracking error";expectedReturns?:number[];referenceWeights?:number[];longOnly:boolean;shortOnly?:boolean;net:number;netMin?:number;netMax?:number;gross:number;positionCap:number;positionBounds?:{min:number|null;max:number|null}[];newNameGrossCap?:number;turnoverCap:number|null;changeCap:number|null;locked:number[];exposures:ExposureLimit[]};
+export type OptimizerInput={returnInputKind?:"preferences"|"forecasts";riskHorizonSessions?:number;riskReturnBasis?:'excess'|'total';covariance:number[][];current:number[];objective:"Minimum volatility"|"Maximum Sharpe"|"Minimum tracking error";expectedReturns?:number[];referenceWeights?:number[];trackingBenchmark?:TrackingRisk;longOnly:boolean;shortOnly?:boolean;net:number;netMin?:number;netMax?:number;gross:number;positionCap:number;positionBounds?:{min:number|null;max:number|null}[];newNameGrossCap?:number;turnoverCap:number|null;changeCap:number|null;locked:number[];exposures:ExposureLimit[]};
 export type OptimizerAudit={name:string;current:number;proposed:number;min:number|null;max:number|null;passed:boolean};
 export type OptimizerResult={status:"Solved"|"Invalid inputs"|"Infeasible"|"Not solved";message:string;weights:number[];volatility:number;currentVolatility:number;cash:number;gross:number;turnover:number;expectedReturn:number|null;assumedSharpe:number|null;audit:OptimizerAudit[];iterations:number;primalResidual:number;dualResidual:number;minimumTurnover?:number;turnoverLimit?:number};
 export function zeroNetRatioMessage(scores:number[],netMin:number,netMax:number,kind:OptimizerInput['returnInputKind']):string{
@@ -61,10 +62,16 @@ export function optimizePortfolio(input:OptimizerInput):OptimizerResult{
   if(zeroNetMessage)return empty("Invalid inputs",zeroNetMessage);
   const tracking=input.objective==="Minimum tracking error",reference=input.referenceWeights??input.current;
   if(tracking&&(reference.length!==n||reference.some(v=>!Number.isFinite(v))))return empty("Invalid inputs","Aligned finite reference weights are required for tracking error.");
+  const external=input.trackingBenchmark;
+  if(tracking&&external&&(external.covariance.length!==n||external.covariance.some(v=>!Number.isFinite(v))||!Number.isFinite(external.variance)||external.variance<0))return empty("Invalid inputs","Complete benchmark covariance and variance are required.");
   const average=input.covariance.reduce((s,row,i)=>s+row[i],0)/n;
   if(!(average>0))return empty("Invalid inputs","Positive forecast variances are required.");
   const covariance=input.covariance.map((row,i)=>row.map((v,j)=>(v+input.covariance[j][i])/2));
   if(!cholesky(covariance.map((row,i)=>row.map((v,j)=>v+(i===j?average*1e-10:0)))))return empty("Invalid inputs","The covariance matrix must be positive semidefinite.");
+  if(tracking&&external){
+    const joint=[...covariance.map((row,i)=>[...row,external.covariance[i]]),[...external.covariance,external.variance]];
+    if(!cholesky(joint.map((row,i)=>row.map((v,j)=>v+(i===j?average*1e-10:0)))))return empty("Invalid inputs","The joint benchmark covariance must be positive semidefinite.");
+  }
   // Exact minimum L1 trade for the intersection of position boxes and the net
   // interval: first clamp each holding to its box, then repair the net budget.
   // Other constraints can only increase this minimum, so exceeding the turnover
@@ -83,7 +90,7 @@ export function optimizePortfolio(input:OptimizerInput):OptimizerResult{
   if(input.turnoverCap!==null&&minimumTurnover>input.turnoverCap+1e-8)return {...empty("Infeasible",`Restoring the position bounds and net exposure requires at least ${(minimumTurnover*100).toFixed(2)}% traded weight, above the ${(input.turnoverCap*100).toFixed(2)}% turnover limit. No feasible rebalance exists under these limits.`),minimumTurnover,turnoverLimit:input.turnoverCap};
   const scaleIndex=sharpe?n:-1,grossIndex=n+(sharpe?1:0),tradeIndex=grossIndex+n,dimension=tradeIndex+(input.turnoverCap===null?0:n);
   const p=Array.from({length:dimension},(_,i)=>Array.from({length:dimension},(_,j)=>i<n&&j<n?2*covariance[i][j]/average:0));
-  const q=Array.from({length:dimension},(_,i)=>tracking&&i<n?-2*dot(covariance[i],reference)/average:0);
+  const q=Array.from({length:dimension},(_,i)=>tracking&&i<n?-2*(external?external.covariance[i]:dot(covariance[i],reference))/average:0);
   const a:number[][]=[],lo:number[]=[],hi:number[]=[];
   const vector=()=>Array(dimension).fill(0);
   function row(values:number[],lower:number,upper:number){const length=Math.sqrt(dot(values,values));if(length<1e-14){if(lower>0||upper<0)throw Error("Contradictory zero exposure constraint");return;}a.push(values.map(v=>v/length));lo.push(lower/length);hi.push(upper/length);}

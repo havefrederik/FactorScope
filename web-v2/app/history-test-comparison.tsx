@@ -1,4 +1,5 @@
 "use client";
+import BenchmarkComparison from "./benchmark-comparison";
 import {useState, type ReactNode} from "react";
 import {comparableRuns, pathMetrics, type HindsightRun} from "@/lib/hindsight-runs";
 import {historyWindow} from "@/lib/comparison-history";
@@ -44,6 +45,7 @@ export default function HistoryTestComparison({runs, selectedId, onSelect, refer
       <label>Compare with<select value={peer?.id??""} onChange={e=>setAgainst(e.target.value)}><option value="">{run.portfolioName??"Original portfolio"}</option>{peers.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></div>
       <p className="lab-note">{run.modelLabel} · {run.policy.interval} · {run.policy.costBps} bps execution cost</p>
     </section>
+    {run.benchmark&&<BenchmarkComparison benchmark={run.benchmark} portfolio={run.curve} name={run.name}/>}
     <section className="panel compare-summary"><header className="panel-title"><h3>Realized performance</h3></header><div className="compare-table-scroll"><table><thead><tr><th>Measure</th><th>{originalName}</th><th>{run.name}</th><th>Change</th></tr></thead><tbody>
       {rows.map(row=><tr key={row.label}><th>{row.label}</th><td>{fmt(row.base,row.percent)}</td><td>{fmt(row.test,row.percent)}</td><td>{fmt(row.base!=null && row.test!=null ? row.test-row.base : null,row.percent,true)}</td></tr>)}
     </tbody></table></div></section>

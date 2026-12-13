@@ -1,9 +1,11 @@
+import type {BenchmarkId,TrackingRisk} from './tracking-benchmark.ts';
 import { riskConcentration } from "./risk-concentration.ts";
 import type { ExcludedHolding } from "./optimizer-coverage.ts";
 import { buildAnalytics, buildFactorModel, type CovarianceForecastAnalytics, type MarketPayload, buildPortfolioDecomposition } from "./analytics.ts";
 
 export type ConstructionFactor = { name: string; group: string; values: number[]; unit?: string; asOf?: string };
 export type ConstructionSnapshot = {
+  benchmark?:{id:BenchmarkId;label:string;risk:TrackingRisk;monthlyRisk?:TrackingRisk;monthlyCovariance?:number[][]};
   excludedHoldings?: ExcludedHolding[];
   forecast: CovarianceForecastAnalytics;
   factors: ConstructionFactor[];

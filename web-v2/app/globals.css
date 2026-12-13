@@ -1133,3 +1133,34 @@
 
 .risk-summary-coverage{margin:0;padding:12px 14px;border-bottom:1px solid var(--line);background:#102125;color:var(--muted);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .risk-summary-coverage strong{color:var(--text);font-weight:600;display:block;margin-bottom:4px}
+
+/* Benchmark reporting */
+.optimizer-benchmark-value { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:baseline; }
+.optimizer-benchmark-value strong { margin-left:auto; color:var(--text); font-variant-numeric:tabular-nums; }
+.benchmark-comparison { margin:1.5rem 0; overflow:hidden; min-width:0; }
+.benchmark-comparison .panel-title { flex-wrap:wrap; gap:1rem; }
+.benchmark-comparison .panel-title span { display:block; margin-top:.4rem; }
+.benchmark-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; padding:1.5rem; border-bottom:1px solid var(--border,#343735); }
+.benchmark-metrics div { display:flex; flex-direction:column; gap:.6rem; }
+.benchmark-metrics span,.benchmark-metrics small { color:var(--muted,#a1a39c); font-size:.875rem; }
+.benchmark-metrics strong { font-size:1.6rem; font-variant-numeric:tabular-nums; }
+.benchmark-chart-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; padding:1.25rem 1.5rem; }
+.benchmark-comparison button { padding:.65rem .9rem; border:1px solid var(--line2); border-radius:4px; font-size:.875rem; }
+.benchmark-comparison button:hover { border-color:var(--text); }
+.benchmark-chart-controls button[aria-pressed=true] { background:#30342c; color:#f1f0eb; }
+.benchmark-chart-controls a { margin-left:auto; font-size:.875rem; }
+.benchmark-chart { padding:0 1.25rem; }
+.benchmark-chart:focus-visible { outline:2px solid #55c6e8; outline-offset:-3px; }
+.benchmark-legend { display:flex; flex-wrap:wrap; gap:.75rem 1.5rem; min-height:2rem; font-size:.875rem; align-items:center; }
+.benchmark-legend span { display:inline-flex; align-items:center; gap:.6rem; }
+.benchmark-legend i { width:1.3rem; height:3px; }
+.benchmark-chart svg { display:block; width:100%; min-height:220px; }
+.benchmark-chart svg text { fill:#a8b2b5; font-size:13px; }
+.benchmark-months { padding:1.25rem 1.5rem; border-top:1px solid var(--border,#343735); }
+.benchmark-months summary { cursor:pointer; font-size:1rem; }
+.benchmark-months .table-scroll { overflow-x:auto; margin-top:1rem; }
+.benchmark-months table { min-width:1000px; width:100%; font-size:.875rem; }
+.benchmark-months th,.benchmark-months td { padding:.85rem; text-align:right; font-variant-numeric:tabular-nums; }
+.benchmark-months th:first-child { text-align:left; }
+.benchmark-months small { display:block; font-size:.8rem; color:#a1a39c; max-width:18rem; white-space:normal; }
+@media(max-width:800px){.benchmark-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}.benchmark-chart-controls a{margin-left:0;}.benchmark-chart svg{min-height:180px;}}

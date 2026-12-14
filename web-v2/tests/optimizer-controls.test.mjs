@@ -54,7 +54,7 @@ test('every explicit objective selects its inputs regardless of the previously s
     'Maximum idiosyncratic return / risk': 'Proportional to idiosyncratic volatility',
     'Maximum expected Sharpe': 'My return forecasts',
   };
-  assert.equal(objectiveChoices.length, 5);
+  assert.equal(objectiveChoices.length, 4);
   for (const previous of Object.values(mapping)) {
     for (const choice of objectiveChoices) {
       const selected = selectObjective(choice, previous);

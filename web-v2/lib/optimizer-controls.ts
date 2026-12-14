@@ -1,7 +1,7 @@
 import type { OptimizerInput } from './portfolio-optimizer';
 import type { ReturnAssumption } from './optimizer-returns';
 
-export const objectiveChoices = ['Maximum diversification', 'Maximum idiosyncratic return / risk', 'Maximum expected Sharpe', 'Minimum volatility', 'Minimum tracking error'] as const;
+export const objectiveChoices = ['Maximum diversification', 'Maximum idiosyncratic return / risk', 'Maximum expected Sharpe', 'Minimum volatility'] as const;
 export type ObjectiveChoice = typeof objectiveChoices[number];
 
 // Restore each saved solver/assumption pair to one explicit UI objective.

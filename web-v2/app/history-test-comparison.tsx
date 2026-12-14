@@ -1,5 +1,4 @@
 "use client";
-import BenchmarkComparison from "./benchmark-comparison";
 import {useState, type ReactNode} from "react";
 import {comparableRuns, pathMetrics, type HindsightRun} from "@/lib/hindsight-runs";
 import {historyWindow} from "@/lib/comparison-history";
@@ -10,12 +9,13 @@ type Inputs = {
   runs: HindsightRun[];
   selectedId: string;
   onSelect: (id: string) => void;
+  onMonitorRun: (id: string) => void;
   reference: PortfolioAnalytics;
   payload: MarketPayload;
   renderChart: (dates: string[], test: number[], original: number[], testName: string, originalName: string) => ReactNode;
 };
 
-export default function HistoryTestComparison({runs, selectedId, onSelect, reference, payload, renderChart}: Inputs) {
+export default function HistoryTestComparison({runs, selectedId, onSelect, onMonitorRun, reference, payload, renderChart}: Inputs) {
   const [against, setAgainst] = useState("");
   const run = runs.find(r => r.id === selectedId) ?? runs.at(-1);
   if (!run) return <section className="panel"><p className="lab-note">Run a historical test in Optimizer to compare its results here.</p></section>;
@@ -40,12 +40,11 @@ export default function HistoryTestComparison({runs, selectedId, onSelect, refer
   ];
   const fmt = (v:number|null|undefined, percent:boolean, diff=false) => v==null ? "—" : (diff && v>0 ? "+" : "") + (v*(percent?100:1)).toFixed(2) + (percent ? (diff ? " pp" : "%") : "");
   return <>
-    <section className="panel compare-controls"><header className="panel-title"><h3>Historical strategy test</h3><span>{run.start} — {run.end} · {run.trades} executed rebalances{run.infeasibleDecisions ? ` · held at ${run.infeasibleDecisions} infeasible decisions` : ""}</span></header>
+    <section className="panel compare-controls"><header className="panel-title"><h3>Historical strategy test</h3><span>{run.start} — {run.end} · {run.trades} executed rebalances{run.infeasibleDecisions ? ` · held at ${run.infeasibleDecisions} infeasible decisions` : ""}</span><button onClick={()=>onMonitorRun(run.id)}>View in Benchmarks →</button></header>
       <div className="optimizer-config-controls"><label>Tested strategy<select value={run.id} onChange={e=>{onSelect(e.target.value);setAgainst("");}}>{runs.slice().reverse().map(r=><option key={r.id} value={r.id}>{r.name} · {r.start} — {r.end}{r.portfolioName ? " · "+r.portfolioName : ""}</option>)}</select></label>
       <label>Compare with<select value={peer?.id??""} onChange={e=>setAgainst(e.target.value)}><option value="">{run.portfolioName??"Original portfolio"}</option>{peers.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></div>
       <p className="lab-note">{run.modelLabel} · {run.policy.interval} · {run.policy.costBps} bps execution cost</p>
     </section>
-    {run.benchmark&&<BenchmarkComparison benchmark={run.benchmark} portfolio={run.curve} name={run.name}/>}
     <section className="panel compare-summary"><header className="panel-title"><h3>Realized performance</h3></header><div className="compare-table-scroll"><table><thead><tr><th>Measure</th><th>{originalName}</th><th>{run.name}</th><th>Change</th></tr></thead><tbody>
       {rows.map(row=><tr key={row.label}><th>{row.label}</th><td>{fmt(row.base,row.percent)}</td><td>{fmt(row.test,row.percent)}</td><td>{fmt(row.base!=null && row.test!=null ? row.test-row.base : null,row.percent,true)}</td></tr>)}
     </tbody></table></div></section>

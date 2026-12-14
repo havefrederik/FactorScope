@@ -1164,3 +1164,14 @@
 .benchmark-months th:first-child { text-align:left; }
 .benchmark-months small { display:block; font-size:.8rem; color:#a1a39c; max-width:18rem; white-space:normal; }
 @media(max-width:800px){.benchmark-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}.benchmark-chart-controls a{margin-left:0;}.benchmark-chart svg{min-height:180px;}}
+
+.benchmark-workspace { display: grid; gap: 20px; min-width: 0; }
+.benchmark-controls .panel-title h2 { font-size: 20px; margin: 0; }
+.benchmark-controls .panel-title a { color: var(--muted); font-size: 13px; }
+.benchmark-controls .optimizer-config-controls { flex-wrap: wrap; align-items: end; gap: 18px; }
+.benchmark-controls label { display: grid; gap: 8px; min-width: 210px; max-width: 100%; }
+.benchmark-controls select { max-width: 100%; }
+.benchmark-horizon { color: var(--muted); font-size: 13px; padding-bottom: 12px; }
+@media (max-width: 700px) { .benchmark-controls label { width: 100%; min-width: 0; } .benchmark-controls .optimizer-config-controls { display: grid; } }
+
+.benchmark-coverage { margin: 0 1.25rem 1rem; color: var(--muted); font-size: .85rem; }

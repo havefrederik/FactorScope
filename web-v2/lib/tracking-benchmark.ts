@@ -10,7 +10,7 @@ export const benchmarkChoices = [
 ] as const;
 export type BenchmarkId = typeof benchmarkChoices[number]['id'];
 export type TrackingRisk = {covariance:number[];variance:number};
-export type MonthlyTracking = {month:string;start:string;end:string;observations:number;partial:boolean;forecastDate:string;forecast:number|null;forecastError?:string;realized:number|null;portfolioReturn:number;benchmarkReturn:number;activeReturn:number};
+export type MonthlyTracking = {month:string;start:string;end:string;observations:number;partial:boolean;forecastDate:string;forecast:number|null;forecastError?:string;forecastNote?:string;realized:number|null;portfolioReturn:number;benchmarkReturn:number;activeReturn:number};
 export type BenchmarkResult = {id:BenchmarkId;label:string;initialWeights:Record<string,number>;dates:string[];curve:number[];relativeCurve:number[];monthly:MonthlyTracking[];realizedMonthly:number|null;activeReturn:number;relativeReturn:number};
 export const benchmarkLabel=(id:BenchmarkId)=>benchmarkChoices.find(b=>b.id===id)!.label;
 export const benchmarkTicker=(id:BenchmarkId)=>id==='Current allocation'||id==='Equal weight'?null:id;
@@ -63,12 +63,12 @@ export function monthlyTrackingError(returns:number[]):number|null {
   return Math.sqrt(21*returns.reduce((s,v)=>s+(v-mean)**2,0)/(returns.length-1));
 }
 export function benchmarkMonthlyCsv(result:BenchmarkResult):string {
-  const rows=[['benchmark','month','forecast_as_of','forecast_te_21_sessions','realized_te_21_session_scale','portfolio_return','benchmark_return','active_return','daily_observations','partial_month'],
-    ...result.monthly.map(m=>[result.id,m.month,m.forecastDate,m.forecast??'',m.realized??'',m.portfolioReturn,m.benchmarkReturn,m.activeReturn,m.observations,m.partial])];
-  return rows.map(row=>row.join(',')).join('\n');
+  const rows=[['benchmark','month','forecast_as_of','forecast_te_21_sessions','realized_te_21_session_scale','portfolio_return','benchmark_return','active_return','daily_observations','partial_month','forecast_coverage','forecast_error'],
+    ...result.monthly.map(m=>[result.id,m.month,m.forecastDate,m.forecast??'',m.realized??'',m.portfolioReturn,m.benchmarkReturn,m.activeReturn,m.observations,m.partial,m.forecastNote??'',m.forecastError??''])];
+  return rows.map(row=>row.map(v=>/[",\n]/.test(String(v))?'"'+String(v).replaceAll('"','""')+'"':String(v)).join(',')).join('\n');
 }
 /** Daily active-return sample volatility, shown in 21-session units. */
-export function benchmarkResults(id:BenchmarkId,dates:string[],portfolio:number[],benchmark:ReturnType<typeof benchmarkPath>,forecasts:Map<string,{date:string;value:number|null;error?:string}>,calendar:string[]):BenchmarkResult {
+export function benchmarkResults(id:BenchmarkId,dates:string[],portfolio:number[],benchmark:ReturnType<typeof benchmarkPath>,forecasts:Map<string,{date:string;value:number|null;error?:string;note?:string}>,calendar:string[]):BenchmarkResult {
   if(dates.length!==portfolio.length||dates.length!==benchmark.curve.length||portfolio.some(v=>!Number.isFinite(v)||v<=0))throw Error('Portfolio and benchmark dates must align.');
   const active=dates.slice(1).map((_,i)=>portfolio[i+1]/portfolio[i]-benchmark.curve[i+1]/benchmark.curve[i]);
   const groups=new Map<string,number[]>();
@@ -79,7 +79,7 @@ export function benchmarkResults(id:BenchmarkId,dates:string[],portfolio:number[
     const expected=calendar.filter(d=>d.slice(0,7)===month);
     // At a data cutoff within a month, the last weekday is not yet observed.
     const next=new Date(dates[last]+'T00:00:00Z');do{next.setUTCDate(next.getUTCDate()+1);}while(next.getUTCDay()===0||next.getUTCDay()===6);
-    return {month,start:dates[first-1],end:dates[last],observations:indices.length,partial:dates[first]!==expected[0]||dates[last]!==expected.at(-1)||(calendar.at(-1)?.slice(0,7)===month&&next.toISOString().slice(0,7)===month),forecastDate:f?.date??dates[first-1],forecast:f?.value??null,forecastError:f?.error,realized:monthlyTrackingError(indices.map(i=>active[i-1])),portfolioReturn,benchmarkReturn,activeReturn:portfolioReturn-benchmarkReturn};
+    return {month,start:dates[first-1],end:dates[last],observations:indices.length,partial:dates[first]!==expected[0]||dates[last]!==expected.at(-1)||(calendar.at(-1)?.slice(0,7)===month&&next.toISOString().slice(0,7)===month),forecastDate:f?.date??dates[first-1],forecast:f?.value??null,forecastError:f?.error,forecastNote:f?.note,realized:monthlyTrackingError(indices.map(i=>active[i-1])),portfolioReturn,benchmarkReturn,activeReturn:portfolioReturn-benchmarkReturn};
   });
   const relativeCurve=portfolio.map((v,i)=>(v/portfolio[0])/(benchmark.curve[i]/benchmark.curve[0]));
   return {id,label:benchmarkLabel(id),initialWeights:benchmark.initialWeights,dates,curve:benchmark.curve,relativeCurve,monthly,realizedMonthly:monthlyTrackingError(active),activeReturn:portfolio.at(-1)!/portfolio[0]-benchmark.curve.at(-1)!/benchmark.curve[0],relativeReturn:relativeCurve.at(-1)!-1};

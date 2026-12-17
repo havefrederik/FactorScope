@@ -13,7 +13,7 @@ const signed = (value: number, decimals = 2) => `${Math.abs(value) < .5 * 10 ** 
 const vol = (value: number) => `${(value * 100).toFixed(2)}%`;
 const corr = (value: number | null) => value === null ? "—" : value.toFixed(2);
 
-export default function CovarianceForecastPanel({ forecast:base, payload }: { forecast: CovarianceForecastAnalytics | null; payload: MarketPayload }) {
+export default function CovarianceForecastPanel({ forecast:base, payload, holdings }: { holdings:{ticker:string;value:number}[]; forecast: CovarianceForecastAnalytics | null; payload: MarketPayload }) {
   const [sessions,setSessions]=useState<ForecastSessions>(defaultForecastOptions.sessions);
   const [direct,setDirect]=useState(false);
   const forecast=useMemo(()=>{
@@ -29,6 +29,9 @@ export default function CovarianceForecastPanel({ forecast:base, payload }: { fo
   const [section, setSection] = useState<"forecast" | "quality">("forecast");
   const [selected, setSelected] = useState<[number, number]>([0, 1]);
   if (!forecast) return <section className="data-state"><div><strong>Risk and correlation forecast unavailable</strong><p>{direct?<button onClick={()=>setDirect(false)}>Insufficient CM-IEWMA history · use {defaultRiskEstimator}</button>:"The model requires 252 aligned daily returns."}</p></div></section>;
+  const stocks=holdings.filter(h=>h.ticker!=="CASH"&&h.value!==0);
+  const gross=stocks.reduce((s,h)=>s+Math.abs(h.value),0);
+  const covered=stocks.reduce((s,h)=>s+(forecast.tickers.includes(h.ticker)?Math.abs(h.value):0),0);
   const reference = forecast.references.find(item => item.id === referenceId) ?? forecast.references[0];
   const comparison = compareCovariance(reference, forecast);
   const previous = reference.id === "previous";
@@ -58,7 +61,7 @@ export default function CovarianceForecastPanel({ forecast:base, payload }: { fo
     <article className="panel covariance-comparison-summary">
       <div className="covariance-comparison-heading"><div><h2>{direct?"CM-IEWMA":defaultRiskEstimator} risk forecast</h2><p>Data through {forecast.asOf} · {forecast.tickers.length} securities · selected holdings</p></div><label>COMPARE WITH<select aria-label="Covariance comparison reference" value={reference.id} onChange={event => setReferenceId(event.target.value)}>{[...forecast.references].sort((a,b)=>Number(b.id==="previous")-Number(a.id==="previous")).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label></div>
       <div className="covariance-risk-comparison" aria-live="polite">
-        <div><span>FORECAST RISK · {sessions} {sessions===1?"SESSION":"SESSIONS"}</span><strong>{vol(horizonVolatility(forecast.portfolioVolatility,sessions))}</strong><small>{vol(forecast.portfolioVolatility)} annualized · one standard deviation</small></div>
+        <div><span>FORECAST RISK · {sessions} {sessions===1?"SESSION":"SESSIONS"}</span><strong>{vol(horizonVolatility(forecast.portfolioVolatility,sessions))}</strong><small>{vol(forecast.portfolioVolatility)} annualized{gross>0&&covered<gross?" · "+(100*covered/gross).toFixed(1)+"% gross covered":""}</small></div>
         <div><span>{previous ? "PREVIOUS FORECAST" : "HISTORICAL ESTIMATE"}</span><strong>{vol(horizonVolatility(reference.portfolioVolatility,sessions))}</strong><small>{previous ? `Data through ${reference.asOf}` : `${reference.observations} sessions · ${reference.startDate} — ${reference.asOf}`} · same weights</small></div>
         <div><span>{previous ? "FORECAST REVISION" : "DIFFERENCE FROM HISTORICAL ESTIMATE"}</span><strong>{signed(horizonVolatility(comparison.totalChange,sessions) * 100)} pp</strong><small>{reference.portfolioVolatility > 1e-12 ? `${signed(comparison.totalChange / reference.portfolioVolatility * 100, 1)}% relative difference` : "Relative difference unavailable"}</small></div>
       </div>

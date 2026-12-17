@@ -49,10 +49,10 @@ export function fundamentalDisplay(b:FundamentalBundle,tickers:string[],asOf:str
   return (1-shrink.shrinkage)*raw+(a===c?shrink.shrinkage*shrink.mu:0);
  }));
  return {asOf:b.asOf,universeDate:b.universeDate,observations:b.observations,referenceCount:b.referenceCount,tickers,
-  modelLabel:`Fundamental factors (${b.factorNames.length}) + statistical factors (${selected.length}) · Ledoit–Wolf`,
+  modelLabel:`Fundamental factors (${b.factorNames.length}) + residual PCs (${selected.length}) · Ledoit–Wolf`,
   covariance:B.map((r,i)=>B.map((_,j)=>252*(dot(r,C[j])+specific[i][j]))),
   specificVolatility:specific.map((r,i)=>Math.sqrt(Math.max(0,252*r[i]))),factorShrinkage:joint.shrinkage,shrinkage:shrink.shrinkage,
   factors:b.factorNames.map((name,k)=>({name:name.replace(/^Fundamental: /,'').replace(/^Fundamental market$/,'Market').replace(/^SIC: /,'Industry: '),group:b.factorGroups?.[k]??(k===0?'Core':k<=b.industryCount?'Sector':'Style'),unit:'characteristic exposure',asOf:b.asOf,values:indices.map(i=>b.exposures[i][k])})),
-  components:b.statReturns.map((_,k)=>({name:`F${k+1}`,group:'Residual statistical',unit:'pp per daily 1σ factor move',asOf:b.asOf,values:indices.map(i=>100*b.statLoadings[i][k]*Math.sqrt(b.statVariances[k]))})),
+  components:b.statReturns.map((_,k)=>({name:`Residual PC ${k+1}`,group:'Residual statistical',unit:'pp per daily 1σ factor move',asOf:b.asOf,values:indices.map(i=>100*b.statLoadings[i][k]*Math.sqrt(b.statVariances[k]))})),
   imputed:indices.filter(i=>b.stocks[i].imputed.length).map(i=>({ticker:b.tickers[i],characteristics:b.stocks[i].imputed}))};
 }

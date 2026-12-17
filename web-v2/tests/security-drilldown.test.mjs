@@ -21,11 +21,11 @@ test("security drill-down connects holdings to transparent security analytics", 
   assert.match(page, /factor decomposition/);
   assert.match(page, /Security return basis/);
   assert.match(page, /factor-level return decomposition/);
-  assert.match(page, /RETURN COMPONENTS/);
-  assert.match(page, /decomposition-end-labels/);
-  assert.match(page, /decomposition-leader/);
+  assert.match(decompositionComponent, /portfolio-chart-frame/);
+  assert.match(decompositionComponent, /decomposition-marker/);
+  assert.doesNotMatch(decompositionComponent, /decomposition-end-labels|decomposition-leader/);
   assert.match(decompositionComponent, /const indexes = Array\.from\(\{ length \}, \(_, index\) => index\);/);
-  assert.match(decompositionComponent, /EACH BAR = CUMULATIVE THROUGH DATE/);
+  assert.match(decompositionComponent, /Cumulative through <time dateTime=\{readoutDate\}/);
   assert.match(decompositionComponent, /const orderedComponents = visibleComponents/);
   assert.match(decompositionComponent, /Math\.abs\(a\.value\) - Math\.abs\(b\.value\)/);
   assert.match(decompositionComponent, /a\.component\.key === "idiosyncratic"/);

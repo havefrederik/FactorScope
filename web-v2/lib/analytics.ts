@@ -12,6 +12,7 @@ export type MarketPayload = {
   frequency: string;
   adjusted: boolean;
   asOf: string | null;
+  priceThrough?: string | null;
   factorStartDate?: string | null;
   academicFactors?: AcademicFactors;
   series: Record<string, SymbolSeries>;
@@ -992,9 +993,25 @@ export function rollingAveragePairwiseCorrelation(payload: MarketPayload, holdin
   const assetReturns = maps.map((map) => returns(dates.map((date) => map.get(date)!)));
   if (assetReturns[0]?.length < window) return [];
   return Array.from({ length: assetReturns[0].length - window + 1 }, (_, offset) => {
-    const correlations: number[] = [];
-    for (let i = 0; i < assetReturns.length; i++) for (let j = i + 1; j < assetReturns.length; j++) correlations.push(correlation(assetReturns[i].slice(offset, offset + window), assetReturns[j].slice(offset, offset + window)));
-    return { date: dates[offset + window], correlation: mean(correlations) };
+    // Center each window once. Every pair in this view uses the same dates.
+    const windows = assetReturns.map(series => {
+      const sample = series.slice(offset, offset + window);
+      const average = mean(sample);
+      const centered = sample.map(value => value - average);
+      return { centered, variance: variance(sample) };
+    });
+    let total = 0, pairs = 0;
+    for (let i = 0; i < windows.length; i++) {
+      const a = windows[i];
+      for (let j = i + 1; j < windows.length; j++) {
+        const b = windows[j];
+        let cross = 0;
+        for (let k = 0; k < window; k++) cross += a.centered[k] * b.centered[k];
+        total += (cross / Math.max(window - 1, 1)) / Math.sqrt(Math.max(a.variance * b.variance, 1e-24));
+        pairs++;
+      }
+    }
+    return { date: dates[offset + window], correlation: total / pairs };
   });
 }
 

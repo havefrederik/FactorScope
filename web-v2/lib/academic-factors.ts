@@ -56,7 +56,7 @@ export function academicRisk(payload:MarketPayload,base:Pick<CovarianceForecastA
  const fc=responsive?.factorCovariance??centered.map(a=>centered.map(b=>a.reduce((s,v,t)=>s+v*b[t],0)/a.length));
  const market=namedSelection.indexOf(0);
  const marketBetas=market>=0&&fc[market][market]>1e-20?betas.map(b=>b.reduce((s,v,k)=>s+v*fc[k][market],0)/fc[market][market]):undefined;
- return {forecast:{...base,...summarizeCovariance(matrix,base.tickers,weights),riskBreakdown,marketBetas,marketBetaLabel:marketBetas?'French market excess return':undefined,observations:252,forecastSessions:forecastOptions.sessions,horizon:horizonLabel(forecastOptions.sessions),forecastMethod:forecastOptions.weighting==='Responsive'?'Responsive factor risk':'Constant covariance scaling',factorRiskObservations:factorRows.length,expertWeights:[],modelLabel:`${namedSelection.length===6?'Fama–French 5 + momentum':'Fama–French ('+namedSelection.length+')'}${selected.length?' + statistical factors ('+selected.length+')':''} · ${forecastOptions.weighting==='Responsive'?'responsive risk':'residual shrinkage'}`,shrinkage:fit.shrinkage},components:fit.components,specificVolatility,
+ return {forecast:{...base,...summarizeCovariance(matrix,base.tickers,weights),riskBreakdown,marketBetas,marketBetaLabel:marketBetas?'French market excess return':undefined,observations:252,forecastSessions:forecastOptions.sessions,horizon:horizonLabel(forecastOptions.sessions),forecastMethod:forecastOptions.weighting==='Responsive'?'Responsive factor risk':'Constant covariance scaling',factorRiskObservations:factorRows.length,expertWeights:[],modelLabel:`${namedSelection.length===6?'Fama–French 5 + momentum':'Fama–French ('+namedSelection.length+')'}${selected.length?' + residual PCs ('+selected.length+')':''} · ${forecastOptions.weighting==='Responsive'?'responsive risk':'residual shrinkage'}`,shrinkage:fit.shrinkage},components:fit.components,specificVolatility,
   factors:namedSelection.map((id,k)=>({name:`French: ${data.names[id]}`,group:id===0?'Core':'Style',unit:'time-series beta',asOf:base.asOf,values:betas.map(b=>b[k])}))};
 }
 
@@ -89,5 +89,5 @@ export function withPublishedFactors(payload:MarketPayload,data:AcademicFactors)
  if(!last)throw Error('Prices and published factors have no shared history.');
  const series=Object.fromEntries(Object.entries(payload.series).map(([ticker,s])=>[ticker,{...s,points:s.points.filter(p=>p.date<=last)}]));
  const start=series.SPY.points.find(p=>dates.has(p.date))?.date;
- return {...payload,asOf:last,factorStartDate:start,series,academicFactors:data};
+ return {...payload,priceThrough:payload.priceThrough??benchmark.at(-1)?.date??null,asOf:last,factorStartDate:start,series,academicFactors:data};
 }

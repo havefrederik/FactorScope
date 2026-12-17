@@ -1,3 +1,4 @@
+import {auditTolerance} from "./proposal-analysis.ts";
 import type {TrackingRisk} from './tracking-benchmark.ts';
 export type ExposureLimit={name:string;values:number[];min:number|null;max:number|null};
 export type OptimizerInput={returnInputKind?:"preferences"|"forecasts";riskHorizonSessions?:number;riskReturnBasis?:'excess'|'total';covariance:number[][];current:number[];objective:"Minimum volatility"|"Maximum Sharpe"|"Minimum tracking error";expectedReturns?:number[];referenceWeights?:number[];trackingBenchmark?:TrackingRisk;longOnly:boolean;shortOnly?:boolean;net:number;netMin?:number;netMax?:number;gross:number;positionCap:number;positionBounds?:{min:number|null;max:number|null}[];newNameGrossCap?:number;turnoverCap:number|null;changeCap:number|null;locked:number[];exposures:ExposureLimit[]};
@@ -123,7 +124,7 @@ export function optimizePortfolio(input:OptimizerInput):OptimizerResult{
   const t=sharpe?solved.x[scaleIndex]:1,weights=solved.x.slice(0,n).map(v=>v/t);
   if(!weights.every(Number.isFinite)||!(t>0))return empty("Not solved","Numerical failure; no proposal has been applied.");
   const audit:OptimizerAudit[]=[];
-  function check(name:string,current:number,proposed:number,min:number|null,max:number|null){audit.push({name,current,proposed,min,max,passed:(min===null||proposed>=min-2e-6)&&(max===null||proposed<=max+2e-6)});}
+  function check(name:string,current:number,proposed:number,min:number|null,max:number|null){audit.push({name,current,proposed,min,max,passed:(min===null||proposed>=min-auditTolerance)&&(max===null||proposed<=max+auditTolerance)});}
   const gross=sum(weights.map(Math.abs)),turnover=sum(weights.map((v,i)=>Math.abs(v-input.current[i])));
   check("Net exposure",sum(input.current),sum(weights),netMin,netMax);
   check("Gross exposure",sum(input.current.map(Math.abs)),gross,null,input.gross);

@@ -1,0 +1,134 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile,mkdtemp,rm} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import {build} from "esbuild";
+import React from "react";
+import {renderToStaticMarkup} from "react-dom/server";
+import {averagePairwiseCorrelation,rollingAveragePairwiseCorrelation} from "../lib/analytics.ts";
+import {exampleHoldingsSnapshot} from "../lib/example-portfolio.ts";
+import {withPublishedFactors} from "../lib/academic-factors.ts";
+import {optimizePortfolio} from "../lib/portfolio-optimizer.ts";
+import {auditTolerance,constraintDetails,constraintStatus,restoreFactorLimits,tradeEffects} from "../lib/proposal-analysis.ts";
+
+const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-10,x+" vs "+y);
+const sum=(values)=>values.reduce((a,b)=>a+b,0);
+const names=["A","B"];
+const covariance=[[.04,.01],[.01,.16]];
+const current=[.5,.5];
+const base={covariance,current,objective:"Minimum volatility",longOnly:true,net:1,gross:1,positionCap:.6,turnoverCap:null,changeCap:null,locked:[],exposures:[]};
+
+test("Trade effects sum to the change in volatility and the ratio numerator for signed allocations",()=>{
+  const vol=([a,b])=>Math.sqrt(.04*a*a+.02*a*b+.16*b*b);
+  for(const proposed of [[.5,.5],[.6,.4],[1.2,-.2],[0,0]]){
+    const changes=tradeEffects(names,current,proposed,covariance,[.06,.02]);
+    near(sum(changes.map(r=>r.volatility)),vol(proposed)-vol(current));
+    near(sum(changes.map(r=>r.numerator)),.06*(proposed[0]-.5)+.02*(proposed[1]-.5));
+    assert.ok(Math.abs(changes[0].volatility)>=Math.abs(changes[1].volatility));
+  }
+  const zero=tradeEffects(names,[0,0],[0,0],covariance,null);
+  assert.ok(zero.every(t=>t.volatility===0&&t.numerator===null));
+  assert.throws(()=>tradeEffects(names,current,[1],covariance,null),/aligned/);
+});
+
+test("The audit identifies actual binding limits and separates fixed targets",()=>{
+  const solved=optimizePortfolio(base);
+  assert.equal(solved.status,"Solved");
+  const rows=constraintDetails(solved.audit,names,current,solved.weights);
+  const position=rows.find(r=>r.name==="Largest absolute position");
+  assert.equal(position.status,"At max");
+  assert.deepEqual(position.atLimit,["A"]);
+  assert.equal(rows.find(r=>r.name==="Net exposure").status,"Fixed");
+  const changes=tradeEffects(names,current,solved.weights,covariance,null);
+  near(sum(changes.map(t=>t.volatility)),solved.volatility-solved.currentVolatility);
+  const bound={name:"Position 2 bounds",min:0,max:null,proposed:auditTolerance,passed:true};
+  assert.equal(constraintStatus(bound),"At min");
+  assert.equal(constraintStatus({...bound,proposed:2*auditTolerance}),"Within limits");
+  assert.equal(constraintStatus({...bound,passed:false}),"Failed");
+  assert.deepEqual(constraintDetails([bound,{...bound,name:"Locked position 1",max:0}],names,current,current).map(r=>r.name),["B weight","Lock A"]);
+});
+
+test("Older residual limits and the separate Statistical Model exposures keep their identities",()=>{
+  const old={F2:{min:"-1"},"Statistical F2":{max:"2"},"Custom: F2":{max:"3"}};
+  const restored=restoreFactorLimits(old);
+  assert.deepEqual(restored,{"Residual PC 2":old.F2,"Statistical F2":old["Statistical F2"],"Custom: F2":old["Custom: F2"]});
+  assert.deepEqual(restoreFactorLimits(restored),restored);
+});
+
+test("Calendar alignment preserves the raw price endpoint without exposing subsequent prices",()=>{
+  const points=Array.from({length:270},(_,i)=>({date:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),close:i+100}));
+  const factors={names:["M","S","H","R","C","Mo"],rows:points.slice(0,265).map(p=>({date:p.date,values:Array(6).fill(0),rf:0})),through:points[264].date};
+  const market=withPublishedFactors({series:{SPY:{points},A:{points}}},factors);
+  assert.equal(market.priceThrough,points[269].date);
+  assert.equal(market.asOf,points[264].date);
+  assert.equal(market.series.A.points.length,265);
+  assert.equal(withPublishedFactors(market,factors).priceThrough,market.priceThrough);
+});
+
+async function renderComponent(name,props){
+  const dir=await mkdtemp(new URL("../.release-render-",import.meta.url));
+  try{
+    const outfile=dir+"/component.mjs";
+    await build({entryPoints:[fileURLToPath(new URL("../app/"+name+".tsx",import.meta.url))],outfile,bundle:true,platform:"node",format:"esm",packages:"external",jsx:"automatic",alias:{"@":fileURLToPath(new URL("..",import.meta.url))},logLevel:"silent"});
+    const {default:Component}=await import(outfile);
+    return renderToStaticMarkup(React.createElement(Component,props));
+  }finally{await rm(dir,{recursive:true,force:true});}
+}
+
+test("A missing stock never replaces the holdings, price, factor or model dates",async()=>{
+  const payload={missingHoldings:["TECH"],series:{SPY:{exchange:"Uploaded"}},priceThrough:"2026-11-16",academicFactors:{through:"2026-10-30"}};
+  const html=await renderComponent("data-dates",{payload,holdingsDate:"2026-09-30",statistical:true,modelDate:"2026-09-25"});
+  assert.match(html,/Uploaded adjusted SPY/);
+  assert.match(html,/Statistical model/);
+  for(const date of ["2026-09-30","2026-11-16","2026-10-30","2026-09-25"])assert.ok(html.includes(date));
+  const snapshot=await renderComponent("data-dates",{payload,snapshot:true,modelDate:"2026-09-30"});
+  assert.match(snapshot,/Undated/);
+  assert.match(snapshot,/Risk cutoff/);
+});
+
+test("Proposal shows fixed targets, binding constraints, covered risk and two-sided execution cost",async()=>{
+  const solved=optimizePortfolio(base);
+  const audit=constraintDetails(solved.audit,names,current,solved.weights);
+  const effects=tradeEffects(names,current,solved.weights,covariance,null);
+  const html=await renderComponent("proposal-analysis",{audit,effects,forecastReturns:false,costBps:5,capital:1000000,turnover:solved.turnover,partial:true,beforeVol:solved.currentVolatility,afterVol:solved.volatility,ratios:null});
+  assert.match(html,/Covered positions/);
+  assert.match(html,/Execution \$100 at 5 bps/);
+  assert.match(html,/Largest absolute position · max 60.00% · A/);
+  assert.match(html,/Fixed targets/);
+  assert.doesNotMatch(html,/Excess return Δ|Weighted stock volatility Δ/);
+});
+
+test("Navigation keeps the hindsight illustration out of the regular selector",async()=>{
+  const read=file=>readFile(new URL("../app/"+file,import.meta.url),"utf8");
+  const page=await read("page.tsx"),about=await read("about-methodology.tsx");
+  assert.match(page,/isExample&&<option value="example">US Equity · hindsight/);
+  assert.match(about,/href="\?portfolio=example"/);
+  assert.match(page,/"Risk analysis","Benchmarks","Security"/);
+  assert.match(page,/"Statistical Model","Historical replay","Risk Targeting"/);
+  assert.match(about,/id="about-proposal"/);
+  assert.match(about,/id="about-risk-inputs"/);
+  assert.doesNotMatch(about,/arcana/i);
+});
+
+
+test("Each historical rolling correlation matches the direct pairwise calculation",()=>{
+  const dates=Array.from({length:42},(_,i)=>new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10));
+  const holdings=["A","B","C","D"].map(ticker=>({ticker,value:25}));
+  const series=Object.fromEntries(holdings.map(({ticker},j)=>[ticker,{points:dates.map((date,i)=>({date,close:100+Math.cos(i*j/3)})).filter((_,i)=>!(j===1&&i===5))}]));
+  const common=dates.filter((_,i)=>i!==5);
+  const rolling=rollingAveragePairwiseCorrelation({series},holdings,dates[0],dates.at(-1),20);
+  assert.equal(rolling.length,common.length-20);
+  rolling.forEach((point,i)=>{
+    assert.equal(point.date,common[i+20]);
+    near(point.correlation,averagePairwiseCorrelation({series},holdings,common[i],point.date).averageCorrelation);
+  });
+});
+
+test("A later market file cannot move a portfolio date past its holdings",async()=>{
+  const example={tickers:["A"],days:["2026-09-25","2026-09-28","2026-09-30"].map(date=>({date,nav:100,values:[100],cash:0}))};
+  assert.equal(exampleHoldingsSnapshot(example,"2026-10-30").date,"2026-09-30");
+  assert.equal(exampleHoldingsSnapshot(example,"2026-09-27").date,"2026-09-25");
+  const page=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8");
+  assert.ok(page.includes("analysisEnd=overviewSnapshot?.date??requestedEnd"));
+  assert.ok(page.includes("availableEndDate = overviewData?.days.at(-1)?.date"));
+});

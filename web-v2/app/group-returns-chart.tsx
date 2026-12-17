@@ -52,16 +52,28 @@ export default function GroupReturnsChart({dates,groups,measure,selectedGroup,on
   const indexes=[...new Set([...Array.from({length:Math.min(400,dates.length)},(_,i)=>Math.round(i*(dates.length-1)/Math.max(1,Math.min(400,dates.length)-1))),dates.length-1])];
   const selectedIndex=Math.max(0,dates.indexOf(selectedDate));
   const inspectIndex=Math.min(hover??selectedIndex,dates.length-1);
-  const labelGroups=selectedGroup?series.filter(g=>g.name===selectedGroup):series.length>10?[...series].sort((a,b)=>(b.points.at(-1)??-Infinity)-(a.points.at(-1)??-Infinity)).slice(0,8):series;
+  function highlights(index:number){
+    if(selectedGroup)return series.filter(g=>g.name===selectedGroup);
+    return series.filter(g=>g.points[index]!=null)
+      .sort((a,b)=>Math.abs(b.points[index]!)-Math.abs(a.points[index]!)).slice(0,3);
+  }
+  const labelGroups=highlights(dates.length-1);
+  const readout=highlights(inspectIndex);
   const labels=labelGroups.flatMap(group=>{
     const value=group.points.at(-1);
     return value==null?[]:[{group,value,top:y(value)}];
   }).sort((a,b)=>a.top-b.top);
-  labels.forEach((label,i)=>{label.top=Math.max(top,label.top,i?labels[i-1].top+27:top);});
-  if(labels.length&&labels.at(-1)!.top>height-bottom){labels.at(-1)!.top=height-bottom;for(let i=labels.length-2;i>=0;i--)labels[i].top=Math.min(labels[i].top,labels[i+1].top-27);}
+  labels.forEach((label,i)=>{label.top=Math.max(top,label.top,i?labels[i-1].top+36:top);});
+  if(labels.length&&labels.at(-1)!.top>height-bottom){labels.at(-1)!.top=height-bottom;for(let i=labels.length-2;i>=0;i--)labels[i].top=Math.min(labels[i].top,labels[i+1].top-36);}
   function indexAt(event:React.PointerEvent<SVGSVGElement>|React.MouseEvent<SVGSVGElement>){const rect=event.currentTarget.getBoundingClientRect();const svgX=(event.clientX-rect.left)/rect.width*width;return Math.max(0,Math.min(dates.length-1,Math.round((svgX-left)/(width-left-right)*(dates.length-1))));}
   return <div className="group-return-workspace">
-    {onSelectGroup&&<div className="group-return-legend" aria-label="Select a return group">{groups.map(group=><button key={group.name} aria-pressed={selectedGroup===group.name} className={selectedGroup===group.name?"active":""} onClick={()=>onSelectGroup(selectedGroup===group.name?null:group.name)}><svg width="25" height="10" viewBox="0 0 25 10" aria-hidden="true"><line x1="0" x2="25" y1="5" y2="5" stroke={groupStyle(group.name).color} strokeWidth="1.5"/></svg>{group.name}</button>)}{selectedGroup&&<button onClick={()=>onSelectGroup(null)}>Show all</button>}</div>}
+    {onSelectGroup&&groups.length>12&&<label className="group-picker">Stock
+      <select value={selectedGroup??""} onChange={event=>onSelectGroup(event.target.value||null)}>
+        <option value="">All stocks</option>
+        {groups.map(g=>g.name).sort().map(name=><option key={name}>{name}</option>)}
+      </select>
+    </label>}
+    {onSelectGroup&&groups.length<=12&&<div className="group-return-legend" aria-label="Select a return group">{groups.map(group=><button key={group.name} aria-pressed={selectedGroup===group.name} className={selectedGroup===group.name?"active":""} onClick={()=>onSelectGroup(selectedGroup===group.name?null:group.name)}><svg width="25" height="10" viewBox="0 0 25 10" aria-hidden="true"><line x1="0" x2="25" y1="5" y2="5" stroke={groupStyle(group.name).color} strokeWidth="1.5"/></svg>{group.name}</button>)}{selectedGroup&&<button onClick={()=>onSelectGroup(null)}>Show all</button>}</div>}
     <div className="group-return-chart">
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={measure==="contribution"?"Cumulative contributions to portfolio return in percentage points":`Cumulative return on ${selectedGroup} holdings in percent`} onPointerMove={event=>setHover(indexAt(event))} onPointerLeave={()=>setHover(null)} onClick={event=>onSelectDate(dates[indexAt(event)])}>
         {ticks.map(tick=><g key={tick}><line className="group-gridline" x1={left} x2={width-right} y1={y(tick)} y2={y(tick)}/><text x={left-8} y={y(tick)+4} textAnchor="end">{Number((tick*100).toFixed(max-min<.05?2:0))}{unit}</text></g>)}
@@ -71,9 +83,9 @@ export default function GroupReturnsChart({dates,groups,measure,selectedGroup,on
         {series.map(group=><polyline key={group.name} points={indexes.filter(j=>group.points[j]!=null).map(j=>`${x(j)},${y(group.points[j]!)}`).join(" ")} fill="none" stroke={groupStyle(group.name).color} strokeWidth={selectedGroup===group.name?1.75:1.25} opacity={!selectedGroup||selectedGroup===group.name?1:.18} vectorEffect="non-scaling-stroke"><title>{`${group.name} · ${group.points.at(-1)==null?"Incomplete prices":format(group.points.at(-1)!)}`}</title></polyline>)}
         {labels.map(({group,value,top:labelY})=><g key={group.name}><line x1={width-right} x2={width-right+9} y1={y(value)} y2={labelY} stroke={groupStyle(group.name).color} vectorEffect="non-scaling-stroke"/><text className="group-end-label" x={width-right+12} y={labelY-3} style={{fill:groupStyle(group.name).color}}><tspan className="group-end-name" x={width-right+12}>{groupStyle(group.name).label}</tspan><tspan x={width-right+12} dy="13">{format(value)}</tspan></text></g>)}
         <line className="group-date-guide" x1={x(inspectIndex)} x2={x(inspectIndex)} y1={top} y2={height-bottom}/>
-        {series.filter(group=>!selectedGroup||group.name===selectedGroup).map(group=>group.points[inspectIndex]!=null&&<circle key={group.name} cx={x(inspectIndex)} cy={y(group.points[inspectIndex]!)} r="3" fill={groupStyle(group.name).color}/>)}
+        {readout.map(group=>group.points[inspectIndex]!=null&&<circle key={group.name} cx={x(inspectIndex)} cy={y(group.points[inspectIndex]!)} r="3" fill={groupStyle(group.name).color}/>)}
       </svg>
-      {hover!==null&&<div className="group-return-tooltip"><strong>{dates[inspectIndex]}</strong>{series.filter(group=>!selectedGroup||group.name===selectedGroup).map(group=><span key={group.name}><i style={{background:groupStyle(group.name).color}}/>{group.name}<b>{group.points[inspectIndex]==null?"Unavailable":<>{format(group.points[inspectIndex]!)}{!group.held[inspectIndex]&&<small>No holdings</small>}</>}</b></span>)}</div>}
+      {hover!==null&&<div className="group-return-tooltip"><strong>{dates[inspectIndex]}{!selectedGroup&&series.length>3?" · Top 3 by magnitude":""}</strong>{readout.map(group=><span key={group.name}><i style={{background:groupStyle(group.name).color}}/>{group.name}<b>{group.points[inspectIndex]==null?"Unavailable":<>{format(group.points[inspectIndex]!)}{!group.held[inspectIndex]&&<small>No holdings</small>}</>}</b></span>)}</div>}
     </div>
     <p className="group-return-caption">{caption}</p>
     {groups.some(group=>group.incomplete)&&<p className="group-return-caption">Some group paths stop where allocated securities lack aligned prices.</p>}

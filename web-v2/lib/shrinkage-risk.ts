@@ -65,7 +65,7 @@ export function hybridRisk(returns:number[][], observedFactors:number[][], selec
   const lw=ledoitWolf(remaining,shrinkageOverride,calibration),commonCov=covariance(common);
   return {covariance:commonCov.map((r,i)=>r.map((v,j)=>v+lw.covariance[i][j])),shrinkage:lw.shrinkage,specificVolatility:remaining.map(r=>Math.sqrt(252*dot(r,r)/n)),rank:basis.length,
     panels:{statistical:common.map((r,i)=>r.map((v,t)=>v-fitted[i][t])),specific:remaining},commonCovariance:commonCov,residualCovariance:lw.covariance,
-    components:components.map((c,k)=>({name:`F${k+1}`,group:'Residual statistical',values:c.vector.map(v=>100*v*Math.sqrt(c.variance)),unit:'pp per daily 1σ factor move',variance:c.variance}))};
+    components:components.map((c,k)=>({name:`Residual PC ${k+1}`,group:'Residual statistical',values:c.vector.map(v=>100*v*Math.sqrt(c.variance)),unit:'pp per daily 1σ factor move',variance:c.variance}))};
 }
 
 export function alternativeRisk(payload:MarketPayload,base:CovarianceForecastAnalytics,weights:number[],mode:RiskEstimator,selected:number[],shrinkageOverride:number|null=null,namedSelection?:number[]){

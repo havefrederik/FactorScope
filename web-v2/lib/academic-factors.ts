@@ -81,11 +81,11 @@ export function alignedAcademicRows(data:AcademicFactors,dates:string[]){
  });
 }
 /** One explicit common endpoint; later prices never enter model-based views. */
-export function withPublishedFactors(payload:MarketPayload,data:AcademicFactors):MarketPayload{
+export function withPublishedFactors(payload:MarketPayload,data:AcademicFactors,holdingsThrough=data.through):MarketPayload{
  validateAcademicFactors(data);
  const dates=new Set(data.rows.map(r=>r.date));
  const benchmark=payload.series.SPY?.points??[];
- const last=benchmark.filter(p=>p.date<=data.through&&dates.has(p.date)).at(-1)?.date;
+ const last=benchmark.filter(p=>p.date<=holdingsThrough&&p.date<=data.through&&dates.has(p.date)).at(-1)?.date;
  if(!last)throw Error('Prices and published factors have no shared history.');
  const series=Object.fromEntries(Object.entries(payload.series).map(([ticker,s])=>[ticker,{...s,points:s.points.filter(p=>p.date<=last)}]));
  const start=series.SPY.points.find(p=>dates.has(p.date))?.date;

@@ -12,7 +12,7 @@
     "ticker": "AMD",
     "name": "Advanced Micro Devices, Inc.",
     "sector": "Technology",
-    "value": 4227.73,
+    "value": 14045.98,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -21,7 +21,7 @@
     "ticker": "AMZN",
     "name": "Amazon.com, Inc.",
     "sector": "Consumer Discretionary",
-    "value": 12339.8,
+    "value": 52971.12,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -39,7 +39,7 @@
     "ticker": "AVGO",
     "name": "Broadcom Inc.",
     "sector": "Technology",
-    "value": 21130.97,
+    "value": 26451.85,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -57,7 +57,7 @@
     "ticker": "CIEN",
     "name": "Ciena Corporation",
     "sector": "Technology",
-    "value": 18380.53,
+    "value": 16678.7,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -66,7 +66,7 @@
     "ticker": "DELL",
     "name": "Dell Technologies Inc.",
     "sector": "Technology",
-    "value": 26800.21,
+    "value": 32769.41,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -84,7 +84,7 @@
     "ticker": "EQIX",
     "name": "Equinix, Inc.",
     "sector": "Real Estate",
-    "value": 19644.06,
+    "value": 38160.05,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -93,7 +93,7 @@
     "ticker": "ETN",
     "name": "Eaton Corporation plc",
     "sector": "Industrials",
-    "value": 27531.7,
+    "value": 3631.35,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -102,7 +102,7 @@
     "ticker": "FTNT",
     "name": "Fortinet, Inc.",
     "sector": "Technology",
-    "value": 92037.55,
+    "value": 88488.13,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -111,7 +111,7 @@
     "ticker": "GLW",
     "name": "Corning Incorporated",
     "sector": "Technology",
-    "value": 21934.08,
+    "value": 19799.88,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -129,7 +129,7 @@
     "ticker": "INOD",
     "name": "Innodata Inc.",
     "sector": "Technology",
-    "value": 22061.1,
+    "value": 16103.54,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -156,7 +156,7 @@
     "ticker": "META",
     "name": "Meta Platforms, Inc.",
     "sector": "Communication Services",
-    "value": 66535.87,
+    "value": 52308.42,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -165,7 +165,7 @@
     "ticker": "MRVL",
     "name": "Marvell Technology, Inc.",
     "sector": "Technology",
-    "value": 53778.05,
+    "value": 41331.17,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -174,7 +174,7 @@
     "ticker": "MSFT",
     "name": "Microsoft Corporation",
     "sector": "Technology",
-    "value": 52064.89,
+    "value": 52221.2,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -183,7 +183,7 @@
     "ticker": "MU",
     "name": "Micron Technology, Inc.",
     "sector": "Technology",
-    "value": 36984.72,
+    "value": 46218.06,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -201,7 +201,7 @@
     "ticker": "NVDA",
     "name": "NVIDIA Corporation",
     "sector": "Technology",
-    "value": 41299.11,
+    "value": 64239.77,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -210,7 +210,7 @@
     "ticker": "ORCL",
     "name": "Oracle Corporation",
     "sector": "Technology",
-    "value": 75148.67,
+    "value": 48234.86,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -237,7 +237,7 @@
     "ticker": "UEC",
     "name": "Uranium Energy Corp.",
     "sector": "Energy",
-    "value": 10856.46,
+    "value": 0.0,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -255,7 +255,7 @@
     "ticker": "VST",
     "name": "Vistra Corp.",
     "sector": "Utilities",
-    "value": 35601.32,
+    "value": 29578.12,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -264,7 +264,7 @@
     "ticker": "WDC",
     "name": "Western Digital Corporation",
     "sector": "Technology",
-    "value": 52028.75,
+    "value": 50037.18,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -273,7 +273,7 @@
     "ticker": "ACGL",
     "name": "Arch Capital Group Ltd.",
     "sector": "Financials",
-    "value": 433015.04,
+    "value": 486340.94,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -282,7 +282,7 @@
     "ticker": "ADP",
     "name": "Automatic Data Processing, Inc.",
     "sector": "Industrials",
-    "value": 189104.15,
+    "value": 183530.59,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -291,7 +291,7 @@
     "ticker": "ARE",
     "name": "Alexandria Real Estate Equities, Inc.",
     "sector": "Real Estate",
-    "value": 5370.19,
+    "value": 3430.12,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -318,7 +318,7 @@
     "ticker": "COHR",
     "name": "Coherent Corp.",
     "sector": "Technology",
-    "value": 47822.48,
+    "value": 44222.83,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -336,7 +336,7 @@
     "ticker": "DRI",
     "name": "Darden Restaurants, Inc.",
     "sector": "Consumer Discretionary",
-    "value": 135579.56,
+    "value": 145017.0,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -363,7 +363,7 @@
     "ticker": "FE",
     "name": "FirstEnergy Corp.",
     "sector": "Utilities",
-    "value": 33325.86,
+    "value": 44055.26,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -381,7 +381,7 @@
     "ticker": "IT",
     "name": "Gartner, Inc.",
     "sector": "Technology",
-    "value": 44055.73,
+    "value": 43388.79,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -390,7 +390,7 @@
     "ticker": "JCI",
     "name": "Johnson Controls International plc",
     "sector": "Industrials",
-    "value": 12106.3,
+    "value": 38201.32,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -408,7 +408,7 @@
     "ticker": "KDP",
     "name": "Keurig Dr Pepper Inc.",
     "sector": "Consumer Staples",
-    "value": 71883.52,
+    "value": 24139.79,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -417,7 +417,7 @@
     "ticker": "KEYS",
     "name": "Keysight Technologies, Inc.",
     "sector": "Technology",
-    "value": 0.0,
+    "value": 1609.9,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -426,7 +426,7 @@
     "ticker": "KMI",
     "name": "Kinder Morgan, Inc.",
     "sector": "Energy",
-    "value": 267227.86,
+    "value": 332898.68,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -435,7 +435,7 @@
     "ticker": "KO",
     "name": "The Coca-Cola Company",
     "sector": "Consumer Staples",
-    "value": 414443.34,
+    "value": 494970.76,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -444,7 +444,7 @@
     "ticker": "LVS",
     "name": "Las Vegas Sands Corp.",
     "sector": "Consumer Discretionary",
-    "value": 57616.16,
+    "value": 56073.68,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -453,7 +453,7 @@
     "ticker": "MCK",
     "name": "McKesson Corporation",
     "sector": "Healthcare",
-    "value": 173530.34,
+    "value": 147218.28,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -462,7 +462,7 @@
     "ticker": "MSCI",
     "name": "MSCI Inc.",
     "sector": "Financials",
-    "value": 90367.14,
+    "value": 85295.6,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -471,7 +471,7 @@
     "ticker": "MTD",
     "name": "Mettler-Toledo International Inc.",
     "sector": "Healthcare",
-    "value": 4266.7,
+    "value": 41077.05,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -480,7 +480,7 @@
     "ticker": "OMC",
     "name": "Omnicom Group Inc.",
     "sector": "Communication Services",
-    "value": 12520.94,
+    "value": 7748.68,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -507,7 +507,7 @@
     "ticker": "SO",
     "name": "The Southern Company",
     "sector": "Utilities",
-    "value": 282599.34,
+    "value": 220009.2,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -516,7 +516,7 @@
     "ticker": "TECH",
     "name": "Bio-Techne Corporation",
     "sector": "Healthcare",
-    "value": 33436.06,
+    "value": 47498.68,
     "beta": 0,
     "vol": 0,
     "risk": 0
@@ -534,7 +534,7 @@
     "ticker": "UNH",
     "name": "UnitedHealth Group Incorporated",
     "sector": "Healthcare",
-    "value": 3310.93,
+    "value": 27036.67,
     "beta": 0,
     "vol": 0,
     "risk": 0

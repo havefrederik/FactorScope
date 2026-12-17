@@ -18,7 +18,7 @@ import { parseForecastBook, parseHoldingsBundle, parsePrices, withUploadedPrices
 import { priceUniverse, normalizeYahooSymbol } from "@/lib/market-data-request";
 import CsvUploadDialog from "./csv-upload-dialog";
 import diversificationSeed from "@/lib/diversification-roster.json";
-import {diversificationName,diversificationThrough,researchPortfolio,type ResearchAccount} from "@/lib/diversification-portfolio";
+import {completedPriceDate,diversificationName,latestValuation,researchPortfolio,type PortfolioValuation,type ResearchAccount} from "@/lib/diversification-portfolio";
 import {aiPortfolioSeed} from "@/lib/ai-portfolio";
 import CovarianceForecastView from "./covariance-forecast";
 import { PublishedFundContext, PublishedFundHoldings } from "./published-fund";
@@ -546,15 +546,7 @@ export default function Home() {
   const isResearch=portfolioSource==="demo"&&demoKey==="diversification";
   const [routeReady,setRouteReady]=useState(false);
   const [account,setAccount]=useState<ResearchAccount|null>(null);
-  const [accountError,setAccountError]=useState("");
-  const [accountRetry,setAccountRetry]=useState(0);
-  useEffect(()=>{
-    if(!isResearch||!routeReady||account)return;
-    const controller=new AbortController();
-    setAccountError("");
-    requestData<ResearchAccount>("/data/portfolio-18.json","Default Portfolio’s dated holdings",{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setAccount(value);}).catch(e=>{if(!controller.signal.aborted)setAccountError((e as Error).message);});
-    return ()=>controller.abort();
-  },[routeReady,isResearch,account,accountRetry]);
+  const [valuation,setValuation]=useState<PortfolioValuation|null>(null);
   const isExample=portfolioSource==="demo"&&demoKey==="example";
   const isAI=portfolioSource==="demo"&&demoKey==="ai";
   const isReadOnlyPortfolio=isArchivedPortfolio||isExample||isAI||isResearch;
@@ -577,7 +569,10 @@ export default function Home() {
   // Use the effective trading close in both the selector and the calculations.
   const analysisEnd=overviewSnapshot?.date??requestedEnd;
   const exampleSnapshot=useMemo(()=>exampleData?exampleHoldingsSnapshot(exampleData,analysisEnd||undefined):null,[exampleData,analysisEnd]);
-  const holdings:Holding[]=useMemo(()=>isResearch&&overviewSnapshot?diversificationSeed.map(h=>({...h,value:overviewSnapshot.holdings.find(item=>item.ticker===h.ticker)?.value??0})):isAI&&overviewSnapshot?overviewSnapshot.holdings.map(h=>({...h,name:aiPortfolioSeed.find(s=>s.ticker===h.ticker)?.name??h.ticker,sector:aiPortfolioSeed.find(s=>s.ticker===h.ticker)?.sector??"Cash",beta:0,vol:0,risk:0})):isExample&&exampleSnapshot?exampleSnapshot.holdings.map(h=>{const meta=stockCatalog.find(item=>item[0]===h.ticker);return {...h,name:meta?.[1]??"Cash",sector:meta?.[2]??"Cash",beta:0,vol:0,risk:0}}):customHoldings,[isResearch,isAI,overviewSnapshot,isExample,exampleSnapshot,customHoldings]);
+  const holdings:Holding[]=useMemo(()=>isResearch&&overviewSnapshot?[
+    ...diversificationSeed.map(h=>({...h,value:overviewSnapshot.holdings.find(item=>item.ticker===h.ticker)?.value??0})),
+    ...overviewSnapshot.holdings.filter(h=>h.ticker==="CASH"&&h.value!==0).map(h=>({...h,name:"Cash",sector:"Cash",beta:0,vol:0,risk:0}))
+  ]:isAI&&overviewSnapshot?overviewSnapshot.holdings.map(h=>({...h,name:aiPortfolioSeed.find(s=>s.ticker===h.ticker)?.name??h.ticker,sector:aiPortfolioSeed.find(s=>s.ticker===h.ticker)?.sector??"Cash",beta:0,vol:0,risk:0})):isExample&&exampleSnapshot?exampleSnapshot.holdings.map(h=>{const meta=stockCatalog.find(item=>item[0]===h.ticker);return {...h,name:meta?.[1]??"Cash",sector:meta?.[2]??"Cash",beta:0,vol:0,risk:0}}):customHoldings,[isResearch,isAI,overviewSnapshot,isExample,exampleSnapshot,customHoldings]);
   const defaultExampleBaseline=useMemo(()=>{const snapshot=exampleData?exampleHoldingsSnapshot(exampleData):null;return snapshot?snapshot.holdings.map(h=>{const meta=stockCatalog.find(item=>item[0]===h.ticker);return {...h,name:meta?.[1]??"Cash",sector:meta?.[2]??"Cash",beta:0,vol:0,risk:0}}):baselineHoldings},[exampleData,baselineHoldings]);
   const comparisonHoldings=isExample?(baselineHoldings.some(h=>h.ticker!=="CASH"&&h.value>0)?baselineHoldings:defaultExampleBaseline):baselineHoldings;
 
@@ -643,13 +638,20 @@ export default function Home() {
       const requested = tickerKey.split("|").filter(Boolean);
       const universe = priceUniverse(requested);
       const supplied = universe.filter(t => uploadedPrices?.series[normalizeYahooSymbol(t)]);
-      const [rawPayload,published] = await Promise.all([
+      const [research,rawPayload,published] = await Promise.all([
+        isResearch ? requestData<ResearchAccount>("/data/portfolio-18.json","Default Portfolio’s dated holdings",{signal:controller.signal}) : null,
         requestData<MarketPayload>("/api/market-data", "Price history", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tickers: requested, supplied, years: isResearch || isExample ? Math.max(5,new Date().getUTCFullYear()-2019) : 10 }), signal:controller.signal }),
         requestData<AcademicFactors>("/api/academic-factors", "Published factor data", {signal:controller.signal})
       ]);
       if(request!==marketRequest.current||controller.signal.aborted)return;
-      const payload = withPublishedFactors(withUploadedPrices(rawPayload,uploadedPrices,universe),published);
-      const availableEnd = [payload.asOf || payload.series.SPY?.points.at(-1)?.date || "", ...(isResearch?[diversificationThrough]:[])].sort()[0];
+      const cutoff=research?.rows.at(-1)?.[0];
+      if(isResearch && !cutoff)throw new Error("Missing Default Portfolio history.");
+      const market=withUploadedPrices(rawPayload,uploadedPrices,universe);
+      const completed=research ? completedPriceDate(market) : undefined;
+      const payload = withPublishedFactors(completed ? {...market,priceThrough:completed} : market,published,cutoff);
+      const availableEnd = payload.asOf || "";
+      setAccount(research);
+      setValuation(research ? latestValuation(research,rawPayload,completed) : null);
       const availableStart = payload.factorStartDate || payload.series.SPY?.points[0]?.date || "";
       const defaultStartDate = new Date(`${availableEnd}T00:00:00Z`);
       defaultStartDate.setUTCFullYear(defaultStartDate.getUTCFullYear() - 3);
@@ -744,7 +746,7 @@ export default function Home() {
   function openEventCorrelations(startDate:string,endDate:string){setAnalysisStart(startDate);setAnalysisEnd(endDate);setRiskTab("Correlations");setView("Risk Analysis")}
   const availableStartDate = marketData?.factorStartDate ?? marketData?.series.SPY?.points[0]?.date ?? "";
   const firstHoldingsDate = overviewData?.days[0]?.date??availableStartDate;
-  const availableEndDate = overviewData?.days.at(-1)?.date??[marketData?.asOf ?? marketData?.series.SPY?.points.at(-1)?.date ?? "", ...(isResearch?[diversificationThrough]:[])].sort()[0];
+  const availableEndDate = overviewData?.days.at(-1)?.date??marketData?.asOf??"";
   const [benchmarkTest,setBenchmarkTest]=useState("");
   const [benchmarkVisited,setBenchmarkVisited]=useState(false);
   useEffect(()=>{if(view==="Benchmarks")setBenchmarkVisited(true);},[view]);
@@ -785,7 +787,7 @@ export default function Home() {
   const modelDate=isStatisticalView?statisticalDate:noticeForecast?.asOf??covarianceForecast?.asOf??alignedDate;
   const displayedViewCopy:[string,string]=isStatisticalView?["Statistical factor exposure","Understand your portfolio’s statistical factor relationships and sources of risk."]:isCovarianceView?["Risk & correlation forecast","Inspect forecast volatility and correlations."]:viewCopy[view];
 
-  const exampleWorkspace=loading||isResearch&&!account&&!accountError||isAI&&!aiMetadata&&!aiCoverageError?<DataLoading/>:marketData&&overviewData&&overviewSnapshot?<ExamplePortfolio stockNames={overviewStockNames} riskSummary={overviewRiskSummary} key={demoKey} portfolioName={portfolioName} fixedCosts={isResearch} isAI={isAI} sectors={isResearch?Object.fromEntries(diversificationSeed.map(h=>[h.ticker,h.sector])):isAI?Object.fromEntries(aiPortfolioSeed.map(h=>[h.ticker,h.sector])):exampleSectors} payload={marketData} example={overviewData} firstMonth={exampleMonth} setFirstMonth={month=>{setExampleFirstMonth(month);setAnalysisStart(`${month}-01`);setAnalysisEnd(availableEndDate)}} cost={executionCostBps} setCost={setExecutionCostBps} selectedDate={overviewSnapshot.date} setSelectedDate={setAnalysisEnd} onSelectTicker={setDrilldownTicker} renderDecomposition={d=><DecompositionChart decomposition={d}/>}/>:<section className="data-state"><div><strong>{dataError||accountError||aiCoverageError?"Portfolio data unavailable":isAI?"No shared price history in this range":"No complete months in this range"}</strong><p>{(dataError||accountError||aiCoverageError||aiResult.error)||"Choose the default period to restore portfolio history."}</p><button onClick={()=>{setExampleFirstMonth("");setAnalysisEnd(availableEndDate);if(accountError)setAccountRetry(n=>n+1);if(aiCoverageError)setAiCoverageRetry(n=>n+1);if(dataError)void loadMarketData();}}>Restore portfolio</button></div></section>;
+  const exampleWorkspace=loading||isResearch&&!account&&!dataError||isAI&&!aiMetadata&&!aiCoverageError?<DataLoading/>:marketData&&overviewData&&overviewSnapshot?<ExamplePortfolio valuation={isResearch?valuation:null} stockNames={overviewStockNames} riskSummary={overviewRiskSummary} key={demoKey} portfolioName={portfolioName} fixedCosts={isResearch} isAI={isAI} sectors={isResearch?Object.fromEntries(diversificationSeed.map(h=>[h.ticker,h.sector])):isAI?Object.fromEntries(aiPortfolioSeed.map(h=>[h.ticker,h.sector])):exampleSectors} payload={marketData} example={overviewData} firstMonth={exampleMonth} setFirstMonth={month=>{setExampleFirstMonth(month);setAnalysisStart(`${month}-01`);setAnalysisEnd(availableEndDate)}} cost={executionCostBps} setCost={setExecutionCostBps} selectedDate={overviewSnapshot.date} setSelectedDate={setAnalysisEnd} onSelectTicker={setDrilldownTicker} renderDecomposition={d=><DecompositionChart decomposition={d}/>}/>:<section className="data-state"><div><strong>{dataError||aiCoverageError?"Portfolio data unavailable":isAI?"No shared price history in this range":"No complete months in this range"}</strong><p>{(dataError||aiCoverageError||aiResult.error)||"Choose the default period to restore portfolio history."}</p><button onClick={()=>{setExampleFirstMonth("");setAnalysisEnd(availableEndDate);if(aiCoverageError)setAiCoverageRetry(n=>n+1);if(dataError)void loadMarketData();}}>Restore portfolio</button></div></section>;
 
   return (
     <main className="app-shell">

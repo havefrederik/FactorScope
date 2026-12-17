@@ -21,14 +21,14 @@ test("strategy analysis is point-in-time, risk targeted and explicit about const
   assert.match(page, /Weekly/);
   assert.match(page, /Monthly/);
   assert.match(page, /Annual risk ceiling/);
-  assert.match(page, /S&amp;P 500 beta ceiling/);
+  assert.match(page, /Market beta ceiling/);
   assert.match(page, /min="0\.10" max="1\.30"/);
   assert.match(page, /min="1" max="35"/);
   assert.match(page, /Sharpe comparison/);
   assert.match(page, /Sharpe ratio/);
   assert.match(page, /CM-IEWMA/);
   assert.doesNotMatch(page, /Rolling 126-day/);
-  assert.match(about, /Market betas use the preceding 126 sessions/);
+  assert.match(about, /five-session model supplies covariance and market beta/);
   assert.match(page, /next session/);
   assert.match(about, /tightest risk, beta, position or capital ceiling/);
   assert.match(page, /Risk budget → share/);
@@ -45,7 +45,7 @@ test("strategy analysis is point-in-time, risk targeted and explicit about const
   assert.match(analytics, /staticSharpeRatio/);
   assert.match(analytics, /benchmarkSharpeRatio/);
   assert.match(analytics, /createCombinedIewmaPredictor/);
-  assert.match(analytics, /const covarianceModel: CovarianceModel = "CM-IEWMA"/);
+  assert.match(analytics, /const covarianceModel: CovarianceModel = useFactors\?defaultRiskEstimator:"CM-IEWMA"/);
   assert.match(analytics, /solveConstrainedRiskAllocation/);
   assert.doesNotMatch(analytics, /160 \* \(portfolioVolatility - targetVolatility\)/);
   assert.match(allocator, /minimize  1\/2 x' Sigma x - sum_i rho_i log\(x_i\)/);

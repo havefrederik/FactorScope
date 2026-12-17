@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {optimizerCoverage,coverageMessage,coveredStartingWeights} from '../lib/optimizer-coverage.ts';
+import {optimizerCoverage,coverageMessage,coveredStartingWeights,fixedExposure,includeFixedExposure} from '../lib/optimizer-coverage.ts';
 import {buildCovarianceForecast} from '../lib/analytics.ts';
 import {optimizePortfolio} from '../lib/portfolio-optimizer.ts';
 import {constructionMeasures} from '../lib/portfolio-construction.ts';
@@ -28,7 +28,7 @@ test('exclusion preserves capital, stock dollars and signed cash without changin
   const short=optimizerCoverage([...holdings,{ticker:'MISSING_SHORT',name:'Short',value:-10}],tickers);
   assert.equal(short.excludedValue,5);assert.equal(short.holdings.at(-1).value,10);
   assert.equal(short.holdings.reduce((s,h)=>s+h.value,0),90);
-  assert.match(coverageMessage(short.excluded),/TECH, MISSING_SHORT.*\$5 net value.*Risk excludes/);
+  assert.match(coverageMessage(short.excluded),/Risk excludes TECH, MISSING_SHORT.*\$5 net value remains in portfolio exposure/);
 });
 
 test('zero-weight candidates are disclosed, cash is never excluded, and all-missing leaves calculation cash',()=>{
@@ -84,7 +84,7 @@ test('optimizer and comparison render covered stocks, an explicit warning and us
       const html=renderToStaticMarkup(React.createElement(components['portfolio-optimizer'],{...props,historyTestOpen}));
       assert.match(html,/Partial coverage/);assert.match(html,/TECH.*\$15 net value/);assert.match(html,/2 eligible assets/);
       assert.match(html,/aria-label="AAA min weight"/);assert.doesNotMatch(html,/aria-label="TECH min weight"|Optimizer risk data unavailable/);
-      assert.match(html,/aria-label="Optimizer net exposure target"[^>]*value="80"/);
+      assert.match(html,/aria-label="Optimizer net exposure target"[^>]*value="95"/);
     }
     const DataNotice=components['portfolio-data-notice'];
     const noticeProps={holdings,missingPrices:['TECH'],riskTickers:forecast.tickers,onRetry:noop};
@@ -110,11 +110,25 @@ test('optimizer and comparison render covered stocks, an explicit warning and us
     const html=renderToStaticMarkup(React.createElement(components['portfolio-comparison'],{comparisonView:'Allocation & forecast',setComparisonView:noop,testPanel:null,initialWeights:{AAA:.6,BBB:.2},constructionSnapshot:{forecast,factors:[],expectedReturns:null,objective:'Minimum volatility',returnAssumption:null},holdings,savedHoldings:holdings,payload,reference,onSelectTicker:noop,renderPerformance:noop}));
     assert.match(html,/Partial coverage/);assert.match(html,/TECH.*\$15 net value/);
     assert.match(html,/aria-label="AAA alternative weight"/);assert.doesNotMatch(html,/aria-label="TECH alternative weight"|Risk data does not cover every asset/);
-    assert.match(html,/<th>CASH<\/th><td>20.0%<\/td><td>20.0%<\/td>/);
+    assert.match(html,/<th>CASH<\/th><td>5.0%<\/td><td>5.0%<\/td>/);
     const combined=renderToStaticMarkup(React.createElement(React.Fragment,null,
       React.createElement(DataNotice,noticeProps),
       React.createElement(components['portfolio-comparison'],{showCoverageNotice:false,comparisonView:'Allocation & forecast',setComparisonView:noop,testPanel:null,holdings,savedHoldings:holdings,payload,forecast,reference,onSelectTicker:noop,renderPerformance:noop})));
     assert.equal((combined.match(/Partial coverage/g)||[]).length,1);assert.match(combined,/TECH.*\$15 net value/);
 
   }finally{await rm(directory,{recursive:true,force:true});}
+});
+
+test('fixed longs and shorts flow into actual cash, gross, net and audited limits',()=>{
+  const fixed=fixedExposure([{ticker:'X',value:15},{ticker:'Y',value:-5}],100);
+  const result=optimizePortfolio({covariance:[[.02,0],[0,.02]],current:[.4,.4],objective:'Minimum volatility',
+    longOnly:true,net:.8,gross:.8,positionCap:1,turnoverCap:null,changeCap:null,locked:[],exposures:[]});
+  const all=includeFixedExposure(result,fixed);
+  assert.equal(all.status,'Solved');
+  assert.ok(Math.abs(all.cash-.1)<1e-6);
+  assert.ok(Math.abs(all.gross-1)<1e-6);
+  for(const [name,target] of [['Net exposure',.9],['Gross exposure',1]]){
+    const row=all.audit.find(r=>r.name===name);
+    for(const value of [row.current,row.proposed,row.max])assert.ok(Math.abs(value-target)<1e-6);
+  }
 });

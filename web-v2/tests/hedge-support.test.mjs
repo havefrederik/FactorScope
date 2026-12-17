@@ -100,3 +100,64 @@ test('all-cash history chooses no hedge and resumes only after a dated allocatio
  assert.ok(r.decisions.some(d=>d.decision>=history.days[8].date&&d.weight<0));
  r.dates.slice(0,8).forEach((_,i)=>near(r.curves[1][i],r.curves[0][i]));
 });
+
+import {defaultRiskForecast} from '../lib/default-risk.ts';
+import {portfolioRiskModel} from '../lib/optimizer-risk-model.ts';
+import {portfolioRiskSummary} from '../lib/portfolio-risk-summary.ts';
+import {buildRiskTargetSnapshot,buildRiskTargetStrategy} from '../lib/analytics.ts';
+import {fixedExposure,optimizerCoverage} from '../lib/optimizer-coverage.ts';
+
+test('same dated risk on Overview, matrix, expanded optimizer, risk targeting and ETF overlays',()=>{
+  const {payload,dates}=fixture(350),date=dates[340];
+  const holdings=[{ticker:'A',value:60},{ticker:'SPY',value:25},{ticker:'GAP',value:15},{ticker:'IWM',value:0}];
+  const base=defaultRiskForecast(payload,holdings,date);
+  const expanded=defaultRiskForecast(payload,holdings,date,true);
+  const optimizer=portfolioRiskModel(payload,expanded,[.6,.25,0],{riskEstimator:'Fama–French 5 + momentum',academic:payload.academicFactors,selected:[],shrinkage:null,options:settings.forecast}).forecast;
+  const matrix=defaultRiskForecast(payload,holdings,date,false,settings.forecast,true);
+  const hedge=hedgeSnapshot(payload,{A:.6,SPY:.25,GAP:.15},date,settings);
+  const config={targetVolatility:2,targetBeta:10,maxPosition:1};
+  const strategy=buildRiskTargetSnapshot(payload,holdings,base,config);
+  for(const f of [matrix,optimizer,expanded,hedge.forecast]){
+    near(f.portfolioVolatility,base.portfolioVolatility);
+    near(f.shrinkage,base.shrinkage);
+    assert.equal(f.forecastSessions,5);
+    assert.equal(f.asOf,date);
+  }
+  assert.equal(matrix.references.find(r=>r.id==='previous').asOf,dates[339]);
+  assert.deepEqual(hedge.excluded,['GAP']);
+  near(strategy.currentVolatility,base.portfolioVolatility);
+  near(strategy.currentCashWeight,0);near(strategy.fixedWeight,.15);
+  assert.ok(strategy.cashWeight>=-1e-10);
+  const run=buildRiskTargetStrategy(payload,holdings,{...config,startDate:dates[255],endDate:date,frequency:'Monthly'});
+  assert.equal(run.covarianceModel,'Fama–French 5 + momentum');
+  assert.ok(run.rebalances.length>=2);
+  assert.ok(run.rebalances[0].investedWeight<=.85+1e-9);
+  const excluded=optimizerCoverage(holdings,expanded.tickers).excluded;
+  const summary=portfolioRiskSummary(base,{A:.6,SPY:.25},100,'gross',excluded);
+  near(summary.grossCoverage,.85);near(summary.gross,1);near(summary.net,1);
+  near(summary.annualVolatility,base.portfolioVolatility);
+  assert.equal(summary.positions,3);assert.equal(summary.modeledPositions,2);
+  const signed=fixedExposure([...excluded,{ticker:'SHORT',value:-5}],100);
+  near(signed.net,.1);near(signed.gross,.2);
+});
+
+test('partial hedges keep unpriced longs out of available cash, disclose every decision and restore coverage by date',()=>{
+  const {payload,dates,history}=fixture(340);
+  const weights={A:.7,GAP:.3};
+  payload.series.GAP=structuredClone(payload.series.A);
+  payload.series.GAP.points.splice(0,40);
+  const s=hedgeSnapshot(payload,weights,dates[275],settings);
+  assert.deepEqual(s.excluded,['GAP']);
+  assert.deepEqual(hedgeSnapshot(payload,weights,dates[300],settings).excluded,[]);
+  const noBorrow={...settings,allowBorrowing:false,direction:'both'};
+  near(sizeHedge([[.04,-.006],[-.006,.01]],[.7,0],1,noBorrow,.3).weight,0);
+  history.tickers.push('GAP');
+  history.days.forEach(d=>d.values=[.7*d.nav,.3*d.nav]);
+  const result=validateHedges(payload,history,settings,dates[252],dates.at(-1),'weekly');
+  assert.deepEqual(result.decisions[0].excluded,['GAP']);
+  assert.deepEqual(result.decisions.at(-1).excluded,[]);
+  near(result.curves[0].at(-1),history.days.at(-1).nav/history.days[0].nav);
+  payload.series.GAP.points.splice(-45,1);
+  assert.deepEqual(hedgeSnapshot(payload,weights,dates[325],settings).excluded,['GAP']);
+  assert.deepEqual(hedgeSnapshot(payload,weights,dates[325],{...settings,candidates:['SPY','XLF']}).unavailable,['XLF']);
+});

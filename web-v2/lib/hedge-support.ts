@@ -1,4 +1,5 @@
 import type {CovarianceForecastAnalytics, MarketPayload} from './analytics.ts';
+import {factorWindow} from './default-risk.ts';
 import {academicRisk, alignedAcademicRows} from './academic-factors.ts';
 import {historicalSharpe} from './historical-sharpe.ts';
 import {defaultForecastOptions, type ForecastOptions} from './forecast-horizon.ts';
@@ -11,7 +12,7 @@ export const hedgeEtfs = [
 export type HedgeSettings = {candidates:string[];maxWeight:number;direction:'short'|'both';allowBorrowing:boolean;executionBps:number;shortBorrow:number;cashSpread:number;forecast:ForecastOptions};
 export const defaultHedgeSettings:HedgeSettings = {candidates:hedgeEtfs.map(([t])=>t),maxWeight:.5,direction:'short',allowBorrowing:true,executionBps:5,shortBorrow:.01,cashSpread:.01,forecast:defaultForecastOptions};
 export type HedgeCandidate = {ticker:string;weight:number;correlation:number|null;before:number;after:number;reduction:number;roundTripCost:number;borrowCost:number;atLimit:boolean};
-export type HedgeSnapshot = {forecast:CovarianceForecastAnalytics;weights:Record<string,number>;ranked:HedgeCandidate[];spy:HedgeCandidate};
+export type HedgeSnapshot = {excluded:string[];unavailable:string[];forecast:CovarianceForecastAnalytics;weights:Record<string,number>;ranked:HedgeCandidate[];spy:HedgeCandidate};
 export type HedgeDay = {date:string;nav:number;values:number[];cash:number};
 export type HedgeHistory = {tickers:string[];days:HedgeDay[];label:string};
 const sum=(a:number[])=>a.reduce((s,v)=>s+v,0);
@@ -24,13 +25,13 @@ export function validateHedgeSettings(s:HedgeSettings){
 /** The one-dimensional constrained minimum-variance overlay, in capital weights.
  * Existing positions stay fixed. Zero is feasible, so predicted risk cannot rise.
  * Costs are reported in return units, never subtracted from volatility units. */
-export function sizeHedge(matrix:number[][],weights:number[],index:number,settings:HedgeSettings):HedgeCandidate{
+export function sizeHedge(matrix:number[][],weights:number[],index:number,settings:HedgeSettings,unmodeledNet=0):HedgeCandidate{
   validateHedgeSettings(settings);
   const n=weights.length;
   if(!n||matrix.length!==n||matrix.some(r=>r.length!==n||r.some(v=>!Number.isFinite(v)))||weights.some(v=>!Number.isFinite(v))||index<0||index>=n)throw Error('Hedge sizing requires a complete joint covariance matrix.');
   const marginal=matrix.map(r=>sum(r.map((v,j)=>v*weights[j]))),variance=sum(weights.map((w,i)=>w*marginal[i])),etfVariance=matrix[index][index];
   if(variance < -1e-10||etfVariance < -1e-10)throw Error('The covariance model contains invalid variances.');
-  const cash=1-sum(weights),upper=settings.direction==='short'?0:Math.min(settings.maxWeight,settings.allowBorrowing?settings.maxWeight:Math.max(0,cash));
+  const cash=1-sum(weights)-unmodeledNet,upper=settings.direction==='short'?0:Math.min(settings.maxWeight,settings.allowBorrowing?settings.maxWeight:Math.max(0,cash));
   // If the existing book borrows, a short overlay must first restore nonnegative cash.
   // Otherwise zero remains feasible and no new cash borrowing is introduced.
   if(!settings.allowBorrowing&&cash < -1e-8)throw Error('The existing portfolio already borrows cash. Enable cash borrowing or change the portfolio before adding a hedge.');
@@ -48,22 +49,32 @@ export function hedgeSnapshot(payload:MarketPayload,weights:Record<string,number
   // A dated book may be entirely in cash before its first allocation or between
   // allocations. Keep the ETF model and zero stock weights: the optimal overlay
   // is zero, allowing validation to wait for investment or close an old hedge.
-  const tickers=[...new Set([...held,...settings.candidates,'SPY'])];
-  const w=tickers.map(t=>weights[t]??0);
-  const base={asOf,tickers,expertWeights:[],references:[]} as unknown as CovarianceForecastAnalytics;
-  const {forecast}=academicRisk(payload,base,w,payload.academicFactors,undefined,[],null,settings.forecast);
-  forecast.modelLabel='Fama–French 5 + momentum · residual Ledoit–Wolf';
-  const candidate=(ticker:string)=>({...sizeHedge(forecast.covarianceMatrix,w,tickers.indexOf(ticker),settings),ticker});
-  return {forecast,weights:Object.fromEntries(tickers.map((t,i)=>[t,w[i]])),ranked:settings.candidates.map(candidate).sort((a,b)=>b.reduction-a.reduction||a.ticker.localeCompare(b.ticker)),spy:candidate('SPY')};
+  const window=factorWindow(payload,asOf,[...held,...settings.candidates,'SPY']);
+  const {tickers}=window;
+  const excluded=held.filter(t=>!tickers.includes(t));
+  if(held.length&&held.length===excluded.length)throw Error('No aligned risk history for held positions '+excluded.join(', ')+'.');
+  if(!tickers.includes('SPY'))throw Error('SPY needs 252 aligned returns for the comparison.');
+  const available=settings.candidates.filter(t=>tickers.includes(t));
+  const unavailable=settings.candidates.filter(t=>!tickers.includes(t));
+  if(!available.length)throw Error('No aligned ETF history for '+unavailable.join(', ')+'.');
+  const w=tickers.map(t=>weights[t]??0),fixed=sum(excluded.map(t=>weights[t]));
+  const {forecast}=academicRisk(payload,{asOf:window.asOf,tickers,references:[]},w,payload.academicFactors,undefined,[],null,settings.forecast,false);
+  const candidate=(ticker:string)=>({...sizeHedge(forecast.covarianceMatrix,w,tickers.indexOf(ticker),settings,fixed),ticker});
+  return {forecast,excluded,unavailable,weights:Object.fromEntries(tickers.map((t,i)=>[t,w[i]])),ranked:available.map(candidate).sort((a,b)=>b.reduction-a.reduction||a.ticker.localeCompare(b.ticker)),spy:candidate('SPY')};
 }
 export function weightsWithHedge(s:HedgeSnapshot,h:HedgeCandidate){return {...s.weights,[h.ticker]:(s.weights[h.ticker]??0)+h.weight};}
-export type HedgeDecision={decision:string;execution:string;ticker:string;weight:number;forecastBefore:number;forecastAfter:number;spyWeight:number;tradeCost:number;spyTradeCost:number};
+export type HedgeDecision={excluded:string[];unavailable:string[];decision:string;execution:string;ticker:string;weight:number;forecastBefore:number;forecastAfter:number;spyWeight:number;tradeCost:number;spyTradeCost:number};
 export type HedgeValidation={dates:string[];curves:number[][];metrics:{label:string;volatility:number;sharpe:number|null;totalReturn:number;drawdown:number;executionCost:number;borrowCost:number;trades:number}[];decisions:HedgeDecision[];requestedStart:string;start:string;end:string;historyLabel:string;settings:HedgeSettings;frequency:'monthly'|'weekly';quarterly:{quarter:string;volatility:number[]}[]};
 export function validationStart(payload:MarketPayload,history:HedgeHistory,settings:HedgeSettings,requested:string,end:string){
-  const required=[...new Set([...settings.candidates,'SPY'])];
-  const firstReady=(t:string)=>payload.series[t]?.points[252]?.date??'9999-12-31';
-  const factorsReady=payload.academicFactors?.rows[252]?.date??'9999-12-31';
-  return history.days.find(d=>d.date>=requested&&d.date<end&&d.date>=factorsReady&&[...required,...history.tickers.filter((_,i)=>Math.abs(d.values[i])>1e-9)].every(t=>d.date>=firstReady(t)))?.date??null;
+  const ready=payload.academicFactors?.rows[252]?.date;
+  if(!ready)return null;
+  return history.days.find(d=>{
+    if(d.date<requested||d.date>=end||d.date<ready)return false;
+    const held=history.tickers.filter((_,i)=>Math.abs(d.values[i])>1e-9);
+    const window=factorWindow(payload,d.date,[...settings.candidates,'SPY',...held]);
+    return window.asOf===d.date&&window.prices.has('SPY')&&settings.candidates.some(t=>window.prices.has(t))&&
+      (!held.length||held.some(t=>window.prices.has(t)));
+  })?.date??null;
 }
 /** Re-select and re-size at each decision close; execute at the NEXT close.
  * Overlay units track adjusted total-return prices. The base book's recorded NAV
@@ -79,7 +90,7 @@ export function validateHedges(payload:MarketPayload,history:HedgeHistory,settin
   if(days.some((d,i)=>!Number.isFinite(d.nav)||d.nav<=0||!Number.isFinite(d.cash)||d.values.length!==history.tickers.length||d.values.some(v=>!Number.isFinite(v))||Math.abs(sum(d.values)+d.cash-d.nav)>1e-6*Math.max(1,d.nav)||i>0&&d.date<=days[i-1].date))throw Error('Portfolio history needs ordered dates, complete holdings and positive, reconciled NAV.');
   if(!payload.academicFactors)throw Error('Published factors are required for validation.');
   const rf=alignedAcademicRows(payload.academicFactors,days.map(d=>d.date));
-  const etfs=[...new Set([...settings.candidates,'SPY'])];
+  const etfs=[...new Set([...settings.candidates,'SPY'])].filter(t=>payload.series[t]?.points.length);
   const prices=Object.fromEntries(etfs.map(t=>{const map=new Map((payload.series[t]?.points??[]).map(p=>[p.date,p.close]));const values=days.map(d=>map.get(d.date));if(values.some(p=>p===undefined||!Number.isFinite(p)||p<=0))throw Error(`Incomplete ${t} prices during validation. No missing prices were filled.`);return [t,values as number[]]}));
   const interval=(d:string)=>frequency==='monthly'?d.slice(0,7):String(Math.floor((Date.parse(d)+3*86400000)/(7*86400000)));
   const origins=days.map((d,i)=>i===0||interval(d.date)!==interval(days[i-1].date)?i:-1).filter(i=>i>=0&&i<days.length-2);
@@ -130,11 +141,12 @@ export function validateHedges(payload:MarketPayload,history:HedgeHistory,settin
         const capital=days[i].nav+marked(b,i)+b.cash;
         if(!(capital>0))throw Error('Hedge validation exhausted portfolio capital. Reduce the hedge size.');
         const w=s.forecast.tickers.map(t=>(weights[t]??0)*days[i].nav/capital);
-        const candidate=(ticker:string)=>({...sizeHedge(s.forecast.covarianceMatrix,w,s.forecast.tickers.indexOf(ticker),settings),ticker});
-        return {ranked:settings.candidates.map(candidate).sort((a,b)=>b.reduction-a.reduction||a.ticker.localeCompare(b.ticker)),spy:candidate('SPY')};
+        const fixed=sum((s.excluded??[]).map(t=>weights[t]))*days[i].nav/capital;
+        const candidate=(ticker:string)=>({...sizeHedge(s.forecast.covarianceMatrix,w,s.forecast.tickers.indexOf(ticker),settings,fixed),ticker});
+        return {ranked:s.ranked.map(h=>h.ticker).map(candidate).sort((a,b)=>b.reduction-a.reduction||a.ticker.localeCompare(b.ticker)),spy:candidate('SPY')};
       });
       const best=resized[0].ranked[0],spy=resized[1].spy;
-      pending={hedges:[best,spy],decision:{decision:days[i].date,execution:days[i+1].date,ticker:best.ticker,weight:best.weight,forecastBefore:best.before,forecastAfter:best.after,spyWeight:spy.weight,tradeCost:0,spyTradeCost:0}};
+      pending={hedges:[best,spy],decision:{excluded:s.excluded??[],unavailable:s.unavailable??[],decision:days[i].date,execution:days[i+1].date,ticker:best.ticker,weight:best.weight,forecastBefore:best.before,forecastAfter:best.after,spyWeight:spy.weight,tradeCost:0,spyTradeCost:0}};
       progress?.(++count,origins.length);
     }
   }

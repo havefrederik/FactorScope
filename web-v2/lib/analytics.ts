@@ -1,3 +1,4 @@
+import { defaultRiskEstimator, defaultRiskForecast } from './default-risk.ts';
 import { academicAttribution, academicSecurity } from './academic-attribution.ts';
 import type { AcademicFactors } from './academic-factors.ts';
 import { historicalSharpe } from "./historical-sharpe.ts";
@@ -49,8 +50,9 @@ export type PortfolioAnalytics = {
 };
 
 export type StrategyRebalanceFrequency = "Weekly" | "Monthly";
-export type CovarianceModel = "CM-IEWMA";
+export type CovarianceModel = "CM-IEWMA" | typeof defaultRiskEstimator;
 export type StrategyBacktestConfig = {
+  eligible?:string[];
   frequency: StrategyRebalanceFrequency;
   targetVolatility: number;
   targetBeta: number;
@@ -142,6 +144,7 @@ export type RiskTargetSnapshot = {
   investedWeight: number;
   cashWeight: number;
   currentCashWeight: number;
+  fixedWeight: number;
   currentVolatility: number;
   currentBeta: number;
   turnover: number;
@@ -639,9 +642,11 @@ export function buildRiskTargetSnapshot(payload: MarketPayload, holdings: Analyt
   const estimationDates = dates.slice(-127);
   const assetReturns = priceMaps.map((map) => returns(estimationDates.map((date) => map.get(date)!)));
   const marketReturns = returns(estimationDates.map((date) => benchmarkMap.get(date)!));
-  const betas = assetReturns.map((series) => covariance(series, marketReturns) / Math.max(variance(marketReturns), 1e-12));
+  const betas = forecast.marketBetas ?? assetReturns.map((series) => covariance(series, marketReturns) / Math.max(variance(marketReturns), 1e-12));
   const currentWeights = active.map((holding) => Math.max(0, holding.value / total));
+  const fixedWeight=holdings.reduce((s,h)=>s+(h.ticker!=="CASH"&&!forecast.tickers.includes(h.ticker)?h.value/total:0),0);
   const allocation = solveConstrainedRiskAllocation({
+    capitalLimit:1-fixedWeight,
     covarianceMatrix: forecast.covarianceMatrix,
     betas,
     riskBudgets: portfolioRiskBudgets(currentWeights),
@@ -650,8 +655,8 @@ export function buildRiskTargetSnapshot(payload: MarketPayload, holdings: Analyt
     maxPosition: config.maxPosition,
   });
   const targetWeights = allocation.weights;
-  const investedWeight = targetWeights.reduce((sum, weight) => sum + weight, 0);
-  const currentInvestedWeight = currentWeights.reduce((sum, weight) => sum + weight, 0);
+  const investedWeight = fixedWeight + targetWeights.reduce((sum, weight) => sum + weight, 0);
+  const currentInvestedWeight = fixedWeight + currentWeights.reduce((sum, weight) => sum + weight, 0);
   const cashWeight = 1 - investedWeight;
   const currentCashWeight = 1 - currentInvestedWeight;
   const turnover = .5 * (targetWeights.reduce((sum, weight, index) => sum + Math.abs(weight - currentWeights[index]), 0) + Math.abs(cashWeight - currentCashWeight));
@@ -663,6 +668,7 @@ export function buildRiskTargetSnapshot(payload: MarketPayload, holdings: Analyt
     investedWeight,
     cashWeight,
     currentCashWeight,
+    fixedWeight,
     currentVolatility: strategyPortfolioVolatility(currentWeights, forecast.covarianceMatrix),
     currentBeta: currentWeights.reduce((sum, weight, index) => sum + weight * betas[index], 0),
     turnover,
@@ -689,12 +695,13 @@ function strategyRebalanceBucket(date: string, frequency: StrategyRebalanceFrequ
 
 export function buildRiskTargetStrategy(payload: MarketPayload, holdings: AnalyticsHolding[], config: StrategyBacktestConfig): StrategyBacktestAnalytics | null {
   const total = holdings.reduce((sum, holding) => sum + holding.value, 0);
-  const active = holdings.filter((holding) => holding.ticker !== "CASH" && holding.value > 0 && payload.series[holding.ticker]);
+  const active = holdings.filter((holding) => holding.ticker !== "CASH" && holding.value > 0 && (!config.eligible||config.eligible.includes(holding.ticker)) && payload.series[holding.ticker]);
   const benchmark = payload.series.SPY;
   const lookback = Math.max(60, config.lookback ?? 126);
   const transactionCostBps = Math.max(0, config.transactionCostBps ?? 10);
-  const covarianceModel: CovarianceModel = "CM-IEWMA";
-  const covarianceWarmup = cmIewmaWarmup;
+  const useFactors=Boolean(payload.academicFactors);
+  const covarianceModel: CovarianceModel = useFactors?defaultRiskEstimator:"CM-IEWMA";
+  const covarianceWarmup = useFactors?252:cmIewmaWarmup;
   if (!active.length || !benchmark || total <= 0) return null;
 
   const maps = active.map((holding) => new Map(payload.series[holding.ticker].points.map((point) => [point.date, point.close])));
@@ -710,9 +717,10 @@ export function buildRiskTargetStrategy(payload: MarketPayload, holdings: Analyt
   const benchmarkPrices = allDates.map((date) => benchmarkMap.get(date)!);
   const assetReturns = prices.map(returns);
   const benchmarkDailyReturns = returns(benchmarkPrices);
-  const combinedIewmaPredictor = createCombinedIewmaPredictor(assetReturns);
+  const combinedIewmaPredictor = useFactors?null:createCombinedIewmaPredictor(assetReturns);
   const baseWeights = active.map((holding) => Math.max(0, holding.value / total));
   const riskBudgets = portfolioRiskBudgets(baseWeights);
+  const fixedValue=holdings.reduce((s,h)=>s+(h.ticker!=="CASH"&&!active.includes(h)?h.value/total:0),0);
   const baseInvestedWeight = Math.min(1, baseWeights.reduce((sum, weight) => sum + weight, 0));
   let currentWeights = projectStrategyWeights(baseWeights, 1);
   if (currentWeights.reduce((sum, weight) => sum + weight, 0) > baseInvestedWeight && baseInvestedWeight > 0) {
@@ -745,11 +753,21 @@ export function buildRiskTargetStrategy(payload: MarketPayload, holdings: Analyt
       const estimationStart = Math.max(0, estimationEnd - lookback);
       const estimationReturns = assetReturns.map((series) => series.slice(estimationStart, estimationEnd));
       const marketEstimationReturns = benchmarkDailyReturns.slice(estimationStart, estimationEnd);
-      const prediction = combinedIewmaPredictor(estimationEnd - 1);
-      lastCovariance = prediction.covarianceMatrix;
-      lastCovarianceWeights = prediction.weights;
-      lastBetas = estimationReturns.map((series) => covariance(series, marketEstimationReturns) / Math.max(variance(marketEstimationReturns), 1e-12));
+      if(combinedIewmaPredictor){
+        const prediction = combinedIewmaPredictor(estimationEnd - 1);
+        lastCovariance = prediction.covarianceMatrix;
+        lastCovarianceWeights = prediction.weights;
+        lastBetas = estimationReturns.map((series) => covariance(series, marketEstimationReturns) / Math.max(variance(marketEstimationReturns), 1e-12));
+      }else{
+        // Refit through the prior close, without reading the session being traded.
+        let prediction:CovarianceForecastAnalytics;
+        try{prediction=defaultRiskForecast(payload,active,previousDate);}catch{return null;}
+        if(prediction.asOf!==previousDate||prediction.tickers.length!==active.length||!prediction.marketBetas)return null;
+        lastCovariance=prediction.covarianceMatrix;
+        lastBetas=prediction.marketBetas;
+      }
       const allocation = solveConstrainedRiskAllocation({
+        capitalLimit:1-fixedValue/curve.at(-1)!,
         covarianceMatrix: lastCovariance,
         betas: lastBetas,
         riskBudgets,
@@ -838,10 +856,10 @@ export function buildRiskTargetStrategy(payload: MarketPayload, holdings: Analyt
     exposures,
     finalWeights,
     covarianceModel,
-    covarianceModelLabel: "Combined multiple IEWMA",
+    covarianceModelLabel: useFactors?defaultRiskEstimator:"Combined multiple IEWMA",
     covarianceExpertWeights,
     volatilityCalibrationGap: annualVolatility - averageEstimatedVolatility,
-    assumptions: { lookback, transactionCostBps, longOnly: true, pointInTime: true, covarianceModel, covarianceCombinationWindow: cmIewmaWindow, covarianceWarmup, riskAllocationRule: "Constrained risk allocation", targetInterpretation: "Ceilings" },
+    assumptions: { lookback, transactionCostBps, longOnly: true, pointInTime: true, covarianceModel, covarianceCombinationWindow: useFactors?0:cmIewmaWindow, covarianceWarmup, riskAllocationRule: "Constrained risk allocation", targetInterpretation: "Ceilings" },
   };
 }
 

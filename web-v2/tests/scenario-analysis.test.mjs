@@ -7,7 +7,12 @@ test('shock components and signed position impacts reconcile without arbitrary a
   assert.equal(r.impact,-19);
   assert.equal(r.factors.reduce((s,f)=>s+f.impact,0),r.impact);
   assert.equal(r.positions.find(p=>p.ticker==='B').impact,1);
-  assert.equal(modeledScenario(holdings,{A:1},-10,0),null);
+  const partial=modeledScenario(holdings,{A:1},-10,0);
+  assert.equal(partial.impact,-10);assert.deepEqual(partial.missing,['B']);assert.equal(partial.grossCoverage,100/120);
+  assert.equal(modeledScenario(holdings,{},-10,0).impact,null);
+  assert.equal(modeledScenario(holdings,{},0,-10).impact,-10);
+  assert.equal(modeledScenario([{ticker:'X',value:100}],{X:1},-5,0).impact,-5);
+  assert.equal(modeledScenario([{ticker:'X',value:100}],{X:1},-5,-10).impact,null);
 });
 test('historical stress requires full event coverage and preserves shorts',()=>{
   const dates=['2024-01-02','2024-01-03','2024-01-04'];
@@ -17,6 +22,9 @@ test('historical stress requires full event coverage and preserves shorts',()=>{
   assert.equal(r.available,true);assert.equal(r.path.dates.length,3);assert.ok(Math.abs((r.path.curve.at(-1)-1)*100-r.impact)<1e-10);assert.ok(Math.abs(r.impact+24)<1e-10);
   const ipo=structuredClone(payload);ipo.series.A.points.shift();
   const missing=coveredHistoricalScenario(ipo,holdings,dates[0],dates[2]);
-  assert.equal(missing.impact,null);assert.deepEqual(missing.missing,['A']);
+  assert.ok(Math.abs(missing.impact+4)<1e-10);
+  assert.equal(missing.grossCoverage,20/120);
+  assert.ok(Math.abs(missing.path.curve.at(-1)-.96)<1e-10);
+  assert.equal(coveredHistoricalScenario(ipo,[holdings[0]],dates[0],dates[2]).impact,null);assert.deepEqual(missing.missing,['A']);
   assert.equal(coveredHistoricalScenario(payload,holdings,'2023-12-29',dates[2]).available,false);
 });

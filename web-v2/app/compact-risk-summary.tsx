@@ -5,15 +5,15 @@ import {portfolioRiskSummary} from '@/lib/portfolio-risk-summary';
 import {horizonLabel} from '@/lib/forecast-horizon';
 import type {ExcludedHolding} from '@/lib/optimizer-coverage';
 
-const pct=(v:number|null)=>v===null?'—':`${(Math.abs(v)<.00005?0:100*v).toFixed(1)}%`;
+const pct=(v:number|null,digits=1)=>v===null?'—':`${(Math.abs(v)<.00005?0:100*v).toFixed(digits)}%`;
 const num=(v:number|null)=>v===null?'—':(Math.abs(v)<.0005?0:v).toFixed(2);
 const usd=(v:number|null)=>v===null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',notation:'compact',maximumFractionDigits:2}).format(Math.abs(v)<.5?0:v);
 type Summary=ReturnType<typeof portfolioRiskSummary>;
-type Props={excludedHoldings?:ExcludedHolding[];forecast:CovarianceForecastAnalytics|null;weights:Record<string,number>;capital:number;alternative?:Record<string,number>;alternativeLabel?:string;error?:string;onSelectTicker?:(ticker:string)=>void;onMethodology?:()=>void};
-export default function CompactRiskSummary({excludedHoldings=[],forecast,weights,capital,alternative,alternativeLabel='Proposed',error,onSelectTicker,onMethodology}:Props){
+type Props={showExclusions?:boolean;excludedHoldings?:ExcludedHolding[];forecast:CovarianceForecastAnalytics|null;weights:Record<string,number>;capital:number;alternative?:Record<string,number>;alternativeLabel?:string;error?:string;onSelectTicker?:(ticker:string)=>void;onMethodology?:()=>void};
+export default function CompactRiskSummary({showExclusions=true,excludedHoldings=[],forecast,weights,capital,alternative,alternativeLabel='Proposed',error,onSelectTicker,onMethodology}:Props){
   const [basis,setBasis]=useState<'capital'|'gross'>('capital');
   let current:Summary|null=null,after:Summary|null=null,issue=error;
-  try{if(forecast&&!issue){current=portfolioRiskSummary(forecast,weights,capital,basis);if(alternative)after=portfolioRiskSummary(forecast,alternative,capital,basis)}}catch(e){issue=(e as Error).message}
+  try{if(forecast&&!issue){current=portfolioRiskSummary(forecast,weights,capital,basis,excludedHoldings);if(alternative)after=portfolioRiskSummary(forecast,alternative,capital,basis,excludedHoldings)}}catch(e){issue=(e as Error).message}
   const basisName=basis==='gross'?'Gross':'Capital';
   const basisDollars=(s:Summary)=>basis==='gross'?s.grossDollars:capital;
   const matchesCapital=(s:Summary)=>Math.abs(s.grossDollars/capital-1)<1e-8;
@@ -21,21 +21,22 @@ export default function CompactRiskSummary({excludedHoldings=[],forecast,weights
   const noGross=current&&(current.grossDollars<=capital*1e-10||after&&after.grossDollars<=capital*1e-10);
   const basisNotice=basis==='gross'&&current?(noGross?'Gross-based measures are unavailable for an allocation with no stock exposure.':sameBasis?`Gross equals capital${after?' in both portfolios':''}; values are unchanged.`:null):null;
   const rows:{label:string;value:(s:Summary)=>string;detail?:(s:Summary)=>string;delta?:(a:Summary,b:Summary)=>string}[]=[
-    {label:`Volatility · ${horizonLabel(forecast?.forecastSessions??1).toLowerCase()}`,value:s=>pct(s.volatility),detail:s=>`${usd(s.dollarRisk)} · ${pct(s.annualVolatility)} annualized`,delta:(a,b)=>a.volatility===null||b.volatility===null?'—':`${((b.volatility-a.volatility)*100).toFixed(2)} pp`},
+    {label:`Volatility · ${horizonLabel(forecast?.forecastSessions??1).toLowerCase()}`,value:s=>pct(s.volatility,2),detail:s=>`${usd(s.dollarRisk)} · ${pct(s.annualVolatility,2)} annualized`,delta:(a,b)=>a.volatility===null||b.volatility===null?'—':`${((b.volatility-a.volatility)*100).toFixed(2)} pp`},
     {label:'Common / residual variance',value:s=>`${pct(s.commonShare)} / ${pct(s.residualShare)}`},
     {label:'Model market beta',value:s=>num(s.beta),detail:s=>`${usd(s.dollarBeta)} equivalent`,delta:(a,b)=>a.beta===null||b.beta===null?'—':num(b.beta-a.beta)},
     {label:'Beta contribution · long / short',value:s=>`${num(s.longBeta)} / ${num(s.shortBeta)}`},
+    {label:'Model coverage · % gross',value:s=>pct(s.grossCoverage),detail:s=>s.modeledPositions+' of '+s.positions+' positions'},
     {label:'Gross / net exposure',value:s=>`${pct(s.gross)} / ${pct(s.net)}`,detail:s=>`${usd(s.grossDollars)} / ${usd(s.netDollars)}`},
     {label:'Long / short exposure',value:s=>`${pct(s.long)} / ${pct(s.short)}`},
-    {label:'Positions · effective / actual',value:s=>`${s.effectivePositions.toFixed(1)} / ${s.positions}`},
+    {label:'Positions · actual / effective',value:s=>`${s.positions} / ${s.effectivePositions.toFixed(1)}`},
     {label:'Top 5 weight · % gross',value:s=>pct(s.topFiveWeight)},
-    {label:'Top 5 share of variance',value:s=>pct(s.topFiveRisk)},
+    {label:'Top 5 share of modeled variance',value:s=>pct(s.topFiveRisk)},
   ];
   return <section className={`panel compact-risk-summary ${alternative?'risk-summary-comparison':''}`} aria-label={alternative?'Before and after risk summary':'Portfolio forecast risk summary'}>
     <header className="risk-summary-heading"><h3>{alternative?'Before & after risk':'Forecast risk'}</h3><div className="risk-summary-basis" role="group" aria-label="Risk display basis"><button title="Use net portfolio capital as the denominator" aria-pressed={basis==='capital'} onClick={()=>setBasis('capital')}>% Capital</button><button title="Use absolute stock exposure, excluding cash, as the denominator" aria-pressed={basis==='gross'} onClick={()=>setBasis('gross')}>% Gross</button></div></header>
     <div className="risk-summary-context">{forecast?`${forecast.asOf} · ${forecast.modelLabel??'CM-IEWMA'}`:'Forecast unavailable'}</div>
     {!current||alternative&&!after?<p className="risk-summary-unavailable" role="status">{issue||'Complete dated risk data is unavailable for these holdings.'}</p>:<>
-      {excludedHoldings.length>0&&<p className="risk-summary-coverage" role="status" aria-label="Forecast coverage"><strong>Partial coverage</strong> {excludedHoldings.map(h=>h.ticker).join(", ")} excluded from forecast risk. {usd(excludedHoldings.reduce((sum,h)=>sum+h.value,0))} net value treated as calculation cash; other stock weights are unchanged.</p>}
+      {showExclusions&&excludedHoldings.some(h=>h.value!==0)&&<p className="risk-summary-coverage" role="status" aria-label="Forecast coverage"><strong>Partial coverage</strong> {excludedHoldings.map(h=>h.ticker).join(", ")} excluded from forecast risk. {usd(excludedHoldings.reduce((sum,h)=>sum+h.value,0))} net value remains in portfolio exposure.</p>}
       <div className="risk-summary-basis-notice" role="status">{basisNotice}</div>
       <div className="risk-summary-table"><table><thead><tr><th>Measure</th><th>{alternative?'Current':`${basisName} basis`}<small>{alternative?`${basisName} · `:''}{usd(basisDollars(current))}</small></th>{after&&<><th>{alternativeLabel}<small>{basisName} · {usd(basisDollars(after))}</small></th><th>Change</th></>}</tr></thead><tbody>{rows.map(row=><tr key={row.label}><th>{row.label}</th><td>{row.value(current!)}{row.detail&&<small>{row.detail(current!)}</small>}</td>{after&&<><td>{row.value(after)}{row.detail&&<small>{row.detail(after)}</small>}</td><td>{row.delta?.(current!,after)??'—'}</td></>}</tr>)}</tbody></table></div>
       <details className="risk-summary-contributors"><summary>Largest risk contributors</summary><table><thead><tr><th>Stock</th><th>Current</th>{after&&<th>{alternativeLabel}</th>}</tr></thead><tbody>{(after??current).contributors.slice(0,5).map(p=>{const before=current!.contributors.find(c=>c.ticker===p.ticker)?.riskShare??(current!.annualDollarRisk>1e-8?0:null);return <tr key={p.ticker}><th>{onSelectTicker?<button onClick={()=>onSelectTicker(p.ticker)}>{p.ticker} ↗</button>:p.ticker}</th><td>{pct(before)}</td>{after&&<td>{pct(p.riskShare)}</td>}</tr>})}</tbody></table></details>

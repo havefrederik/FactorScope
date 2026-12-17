@@ -4,6 +4,7 @@ export type ConstrainedRiskAllocationInput = {
   covarianceMatrix: number[][];
   betas: number[];
   riskBudgets: number[];
+  capitalLimit?: number;
   targetVolatility: number;
   targetBeta: number;
   maxPosition: number;
@@ -133,7 +134,7 @@ export function solveConstrainedRiskAllocation(input: ConstrainedRiskAllocationI
   const directionVolatility = portfolioVolatility(direction, input.covarianceMatrix);
   const directionBeta = dot(direction, input.betas);
   const scales: { label: RiskAllocationConstraint; value: number }[] = [
-    { label: "Budget", value: directionTotal > tiny ? 1 / directionTotal : 0 },
+    { label: "Budget", value: directionTotal > tiny ? Math.max(0,input.capitalLimit??1) / directionTotal : 0 },
     { label: "Risk ceiling", value: directionVolatility > tiny ? Math.max(input.targetVolatility, 0) / directionVolatility : Number.POSITIVE_INFINITY },
     { label: "Beta ceiling", value: directionBeta > tiny ? Math.max(input.targetBeta, 0) / directionBeta : Number.POSITIVE_INFINITY },
     { label: "Position ceiling", value: direction.reduce((limit, weight) => weight > tiny ? Math.min(limit, Math.max(input.maxPosition, 0) / weight) : limit, Number.POSITIVE_INFINITY) },

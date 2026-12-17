@@ -38,7 +38,7 @@ function ProposalFactors({ payload, snapshot, total, startDate, endDate }: Pick<
   const models = useMemo(() => {
     const model = (proposed: boolean) => {
       const holdings = snapshot.weights.map(item => ({ ticker: item.ticker, value: total * (proposed ? item.targetWeight : item.currentWeight) }));
-      holdings.push({ ticker: "CASH", value: total * (proposed ? snapshot.cashWeight : snapshot.currentCashWeight) });
+      holdings.push({ ticker: "CASH", value: total * (snapshot.fixedWeight+(proposed ? snapshot.cashWeight : snapshot.currentCashWeight)) });
       const analytics = buildAnalytics(payload, holdings, { startDate, endDate });
       return analytics ? buildFactorModel(payload, analytics, total) : null;
     };
@@ -46,7 +46,7 @@ function ProposalFactors({ payload, snapshot, total, startDate, endDate }: Pick<
   }, [payload, snapshot, total, startDate, endDate]);
   if (!models.current || !models.proposed) return <p className="lab-note">Factor history is incomplete for the selected period.</p>;
   const proposed = new Map(models.proposed.factors.map(factor => [factor.name, factor.exposure]));
-  return <><p className="lab-note">Regression exposures over {startDate} — {endDate}, using each allocation as a fixed snapshot. These are separate from the next-session covariance forecast.</p><table><thead><tr><th>Factor</th><th>Current</th><th>Proposed</th><th>Change</th></tr></thead><tbody>{models.current.factors.map(factor => {
+  return <><p className="lab-note">Regression exposures over {startDate} — {endDate}, using each allocation as a fixed snapshot. </p><table><thead><tr><th>Factor</th><th>Current</th><th>Proposed</th><th>Change</th></tr></thead><tbody>{models.current.factors.map(factor => {
     const next = proposed.get(factor.name) ?? 0;
     return <tr key={factor.name}><th>{factor.name}<small>{factor.group}</small></th><td>{factor.exposure.toFixed(2)}</td><td>{next.toFixed(2)}</td><td>{delta(next - factor.exposure)}</td></tr>;
   })}</tbody></table></>;
@@ -67,21 +67,22 @@ export default function StrategyWorkspace(props: StrategyWorkspaceProps & {
   const summary = [
     { label: "Forecast annual volatility", current: snapshot.currentVolatility, proposed: snapshot.estimatedVolatility, format: percent, change: signedPercent },
     { label: "Market beta", current: snapshot.currentBeta, proposed: snapshot.beta, format: (n: number) => n.toFixed(2), change: delta },
+    { label: "Outside model", current: snapshot.fixedWeight, proposed: snapshot.fixedWeight, format: percent, change: signedPercent },
     { label: "Cash weight", current: snapshot.currentCashWeight, proposed: snapshot.cashWeight, format: percent, change: signedPercent },
     { label: "Largest position", current: largestCurrent, proposed: largestProposed, format: percent, change: signedPercent },
   ];
   const years = (Date.parse(strategy.endDate) - Date.parse(strategy.startDate)) / (365.25 * 86400000);
   const cagr = years > 0 && strategy.totalReturn > -1 ? (1 + strategy.totalReturn) ** (1 / years) - 1 : null;
   return <section className="lab-workspace">
-    <header className="panel strategy-purpose"><div><h2>Risk Targeting</h2><p>A fixed CM-IEWMA rule: allocate risk across long positions, then scale stocks and cash to stay within your ceilings.</p><small>Weekly or monthly rebalancing · no shorts or leverage · separate from your Optimizer setup</small></div>{props.onHistoricalTest&&<div className="strategy-purpose-actions"><button onClick={props.onHistoricalTest}>Test optimizer rules through history →</button><a href="#about-risk-targeting" onClick={()=>window.dispatchEvent(new CustomEvent("factorscope-open-about"))}>Methodology ↗</a></div>}</header>
+    <header className="panel strategy-purpose"><div><h2>Risk Targeting</h2><p>{strategy.covarianceModelLabel} · next 5 sessions · annualized limits</p><small>Weekly or monthly rebalancing · no shorts or leverage · separate from your Optimizer setup</small></div>{props.onHistoricalTest&&<div className="strategy-purpose-actions"><button onClick={props.onHistoricalTest}>Test optimizer rules through history →</button><a href="#about-risk-targeting" onClick={()=>window.dispatchEvent(new CustomEvent("factorscope-open-about"))}>Methodology ↗</a></div>}</header>
     <div className="lab-construction">
       <aside className="panel lab-settings">
         <header className="panel-title"><h3>Allocation constraints</h3><span>Preview updates immediately</span></header>
         <div className="lab-settings-body">
-          <p>Keep the current stock universe. Allocate risk using CM-IEWMA covariance, then scale the stock sleeve to satisfy all ceilings. Cash receives the remainder.</p>
+          {snapshot.fixedWeight>0&&<p>{percent(snapshot.fixedWeight)} held outside the model. Limits apply to the covered positions.</p>}
           <label className="lab-setting"><span>Rebalance frequency</span><div className="segmented"><button className={props.frequency === "Weekly" ? "on" : ""} onClick={() => props.setFrequency("Weekly")}>Weekly</button><button className={props.frequency === "Monthly" ? "on" : ""} onClick={() => props.setFrequency("Monthly")}>Monthly</button></div><small>Changes the historical schedule; the latest proposal is unchanged.</small></label>
           <label className="lab-setting"><span>Annual risk ceiling <b>{percent(props.targetVolatility)}</b></span><input aria-label="Annual risk ceiling" type="range" min="8" max="25" step="1" value={props.targetVolatility * 100} onChange={e => props.setTargetVolatility(Number(e.target.value) / 100)} /><small>Limits forecast volatility by scaling stocks and cash.</small></label>
-          <label className="lab-setting"><span>S&amp;P 500 beta ceiling <b>{props.targetBeta.toFixed(2)}</b></span><input aria-label="S&amp;P 500 beta ceiling" type="range" min="0.10" max="1.30" step="0.05" value={props.targetBeta} onChange={e => props.setTargetBeta(Number(e.target.value))} /><small>A ceiling, rather than a promise to attain this beta.</small></label>
+          <label className="lab-setting"><span>Market beta ceiling <b>{props.targetBeta.toFixed(2)}</b></span><input aria-label="Market beta ceiling" type="range" min="0.10" max="1.30" step="0.05" value={props.targetBeta} onChange={e => props.setTargetBeta(Number(e.target.value))} /><small>A ceiling, rather than a promise to attain this beta.</small></label>
           <label className="lab-setting"><span>Maximum position <b>{percent(props.maxPosition)}</b></span><input aria-label="Maximum position" type="range" min="1" max="35" step="1" value={props.maxPosition * 100} onChange={e => props.setMaxPosition(Number(e.target.value) / 100)} /><small>If binding, scales every stock down to preserve risk budgets.</small></label>
           <div className="lab-binding"><span>Binding constraint</span><b>{snapshot.bindingConstraints.join(" + ")}</b><small>{snapshot.solverStatus} · long-only · no leverage</small></div>
           <div className="lab-actions"><button className="lab-run" onClick={props.onRunBacktest} disabled={!props.hasPendingChanges || props.isUpdating}>{props.isUpdating ? "Running…" : "Run backtest"}</button><button onClick={props.onResetDraft} disabled={!props.hasPendingChanges || props.isUpdating}>Reset changes</button></div>

@@ -51,10 +51,9 @@ test('locks, nonnegative stock bounds, change limits and trading budget can all 
 test('every explicit objective selects its inputs regardless of the previously selected assumption', () => {
   const mapping = {
     'Maximum diversification': 'Proportional to total volatility',
-    'Maximum idiosyncratic return / risk': 'Proportional to idiosyncratic volatility',
     'Maximum expected Sharpe': 'My return forecasts',
   };
-  assert.equal(objectiveChoices.length, 4);
+  assert.deepEqual(objectiveChoices,['Maximum diversification','Minimum volatility','Maximum expected Sharpe']);
   for (const previous of Object.values(mapping)) {
     for (const choice of objectiveChoices) {
       const selected = selectObjective(choice, previous);

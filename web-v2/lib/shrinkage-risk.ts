@@ -8,14 +8,18 @@ const covariance=(x:number[][])=>x.map(a=>x.map(b=>dot(a,b)/a.length));
 
 /** Ledoit–Wolf (2004, JMA), demeaned MLE covariance, scaled-identity target.
  * Input is asset × observation, matching the aligned panel used by the optimizer. */
-export function ledoitWolf(series:number[][], override:number|null=null) {
+export function ledoitWolf(series:number[][], override:number|null=null, calibration?:number[]) {
   if(override!==null&&(!Number.isFinite(override)||override<0||override>1))throw Error('Enter shrinkage between 0% and 100%.');
   const p=series.length,n=series[0]?.length??0;
   if(!p||n<2||series.some(x=>x.length!==n||x.some(v=>!Number.isFinite(v))))throw Error('Shrinkage requires a finite aligned return panel.');
-  const x=series.map(centered),sample=covariance(x),mu=sample.reduce((s,r,i)=>s+r[i],0)/p;
-  const delta=sample.reduce((s,r,i)=>s+r.reduce((z,v,j)=>z+(v-(i===j?mu:0))**2,0),0);
+  // Fit the intensity and target on the invested book. Adding a zero-weight
+  // hedge or optimizer candidate must leave the book's covariance block intact.
+  const x=series.map(centered),sample=covariance(x);
+  const ids=calibration?.length?calibration:series.map((_,i)=>i);
+  const mu=ids.reduce((s,i)=>s+sample[i][i],0)/ids.length;
+  const delta=ids.reduce((s,i)=>s+ids.reduce((z,j)=>z+(sample[i][j]-(i===j?mu:0))**2,0),0);
   let beta=0;
-  for(let t=0;t<n;t++)for(let i=0;i<p;i++)for(let j=0;j<p;j++)beta+=(x[i][t]*x[j][t]-sample[i][j])**2;
+  for(let t=0;t<n;t++)for(const i of ids)for(const j of ids)beta+=(x[i][t]*x[j][t]-sample[i][j])**2;
   beta/=n*n;
   const automaticShrinkage=delta>1e-30?Math.min(1,Math.max(0,beta/delta)):0;
   const shrinkage=override??automaticShrinkage;
@@ -45,7 +49,7 @@ export function principalComponents(matrix:number[][]){
 
 /** Reorthogonalized projection onto observed factor span, including intercept.
  * Redundant proxy columns are omitted, rather than destabilizing an inverse. */
-export function hybridRisk(returns:number[][], observedFactors:number[][], selected:number[],shrinkageOverride:number|null=null){
+export function hybridRisk(returns:number[][], observedFactors:number[][], selected:number[],shrinkageOverride:number|null=null,calibration?:number[],includeComponents=true){
   const x=returns.map(centered),n=x[0].length,basis:number[][]=[];
   for(const raw of observedFactors){let u=centered(raw);const initial=dot(u,u);
     for(let pass=0;pass<2;pass++)for(const q of basis){const b=dot(u,q);u=u.map((v,i)=>v-b*q[i]);}
@@ -53,12 +57,12 @@ export function hybridRisk(returns:number[][], observedFactors:number[][], selec
   }
   const fitted=x.map(row=>{const co=basis.map(q=>dot(row,q));return row.map((_,t)=>basis.reduce((s,q,j)=>s+co[j]*q[t],0))});
   const residual=x.map((r,i)=>r.map((v,t)=>v-fitted[i][t]));
-  const components=principalComponents(covariance(residual)).filter(c=>c.variance>1e-14);
+  const components=includeComponents||selected.length?principalComponents(covariance(residual)).filter(c=>c.variance>1e-14):[];
   if(selected.some(i=>!Number.isInteger(i)||i<0||i>=components.length)||new Set(selected).size!==selected.length)throw Error('Choose available residual factors.');
   const common=fitted.map(r=>[...r]);
   for(const k of selected){const c=components[k];const score=Array.from({length:n},(_,t)=>residual.reduce((s,r,i)=>s+c.vector[i]*r[t],0));common.forEach((r,i)=>r.forEach((_,t)=>r[t]+=c.vector[i]*score[t]));}
   const remaining=x.map((r,i)=>r.map((v,t)=>v-common[i][t]));
-  const lw=ledoitWolf(remaining,shrinkageOverride),commonCov=covariance(common);
+  const lw=ledoitWolf(remaining,shrinkageOverride,calibration),commonCov=covariance(common);
   return {covariance:commonCov.map((r,i)=>r.map((v,j)=>v+lw.covariance[i][j])),shrinkage:lw.shrinkage,specificVolatility:remaining.map(r=>Math.sqrt(252*dot(r,r)/n)),rank:basis.length,
     panels:{statistical:common.map((r,i)=>r.map((v,t)=>v-fitted[i][t])),specific:remaining},commonCovariance:commonCov,residualCovariance:lw.covariance,
     components:components.map((c,k)=>({name:`F${k+1}`,group:'Residual statistical',values:c.vector.map(v=>100*v*Math.sqrt(c.variance)),unit:'pp per daily 1σ factor move',variance:c.variance}))};

@@ -15,22 +15,19 @@ export default function ReturnRiskComparison({ assumption, returns, current, pro
   currentVol: number; proposedVol: number; asOf: string; alternativeLabel?: string; onMethodology?: () => void;
 }) {
   const manual = assumption === "My return forecasts";
-  const diversification = assumption === "Proportional to total volatility";
   const result = compareReturnRisk(returns, current, proposed, currentVol, proposedVol);
-  return <article className="panel return-risk-result" aria-label={manual ? "Expected Sharpe comparison" : diversification ? "Diversification comparison" : "Idiosyncratic return per unit of risk comparison"}>
-    <header className="panel-title"><h3>{manual ? "Expected Sharpe" : diversification ? "Diversification" : "Idiosyncratic return / risk"}</h3><span>{asOf} · before costs</span></header>
-    <p className="return-risk-assumption">{manual ? "Based on your return forecasts" : diversification ? "Weighted stock volatility / portfolio volatility" : `Return assumption: ${assumption.toLowerCase()}`}</p>
-    {!result ? <p className="lab-note">Complete return assumptions and risk estimates are required for both allocations.</p> : manual ? <div className="compare-table-scroll"><table>
+  const label=manual?"Expected Sharpe":"Diversification ratio";
+  const applicable=(weights:number[])=>manual||weights.every(w=>w>=-2e-6);
+  return <article className="panel return-risk-result" aria-label={label+" comparison"}>
+    <header className="panel-title"><h3>{label}</h3><span>{asOf} · covered positions · before costs</span></header>
+    {!result?<p className="lab-note">Insufficient data for comparison.</p>:<div className="compare-table-scroll"><table>
       <thead><tr><th>Measure</th><th>Current</th><th>{alternativeLabel}</th></tr></thead><tbody>
-        <tr className="return-risk-sharpe"><th>Expected Sharpe · annualized</th><td>{ratio(result.currentRatio)}</td><td>{ratio(result.proposedRatio)}</td></tr>
-        <tr><th>Expected annual excess return</th><td>{percent(result.currentReturn)}</td><td>{percent(result.proposedReturn)}</td></tr>
+        <tr className="return-risk-sharpe"><th>{manual?"Expected Sharpe · annualized":label}</th><td>{applicable(current)?ratio(result.currentRatio):"—"}</td><td>{applicable(proposed)?ratio(result.proposedRatio):"—"}</td></tr>
+        <tr><th>{manual?"Expected annual excess return":"Weighted stock volatility"}</th><td>{applicable(current)?percent(result.currentReturn):"—"}</td><td>{applicable(proposed)?percent(result.proposedReturn):"—"}</td></tr>
         <tr><th>Forecast annual volatility</th><td>{percent(currentVol)}</td><td>{percent(proposedVol)}</td></tr>
-      </tbody></table>{(result.currentRatio === null || result.proposedRatio === null) && <p className="lab-note">Expected Sharpe is unavailable for an allocation with zero forecast volatility.</p>}</div> : <>
-      <div className="return-risk-headline"><strong>{relativeChangeLabel(result.ratioChange)}</strong><span>{alternativeLabel} vs current allocation</span></div>
-      <dl className="return-risk-drivers"><div><dt>{diversification ? "Weighted stock volatility" : "Assumed return"}</dt><dd>{relativeChangeLabel(result.returnChange)}</dd></div><div><dt>Forecast portfolio volatility</dt><dd>{relativeChangeLabel(result.riskChange)}</dd></div></dl>
-      {result.ratioChange === null && <p className="lab-note">A relative improvement requires a positive current {diversification ? "weighted stock volatility" : "assumed return"} and nonzero risk for both allocations.</p>}
-      <p className="return-risk-note">Relative comparison under this assumption. No absolute return forecast is implied.</p>
-    </>}
+      </tbody></table>
+      {(result.currentRatio===null||result.proposedRatio===null)&&<p className="lab-note">{label} is unavailable for zero forecast volatility.</p>}
+      {(!applicable(current)||!applicable(proposed))&&<p className="lab-note">Diversification ratio requires long-only weights.</p>}</div>}
     <footer><button type="button" onClick={onMethodology ?? (() => window.dispatchEvent(new CustomEvent("factorscope-open-about")))}>Methodology in About ↗</button></footer>
   </article>;
 }

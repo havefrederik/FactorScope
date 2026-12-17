@@ -8,7 +8,7 @@ export default function PortfolioDataNotice({holdings,missingPrices,riskTickers,
   if(!excluded.length&&!otherMissing.length)return null;
   return <div className="prototype-note prototype-warning" role="status" aria-label="Data coverage"><span>Partial coverage</span><p>
     {excluded.length>0&&coverageMessage(excluded)}
-    {otherMissing.length>0&&` ${otherMissing.join(", ")}: price history unavailable. These positions are excluded from price-based analytics and their value is retained as calculation cash.`}
+    {otherMissing.length>0&&` ${otherMissing.join(", ")}: price history unavailable. Price-based results exclude these positions.`}
     {" "}<a href="#about-data" onClick={()=>window.dispatchEvent(new CustomEvent("factorscope-open-about",{detail:{section:"about-data"}}))}>Details in About</a>
   </p></div>;
 }

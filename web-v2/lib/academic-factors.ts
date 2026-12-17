@@ -31,7 +31,7 @@ export function timeSeriesExposures(assets:number[][],factors:number[][]){
  }
  return assets.map(raw=>{const y=center(raw),b=Q.map(q=>dot(q,y));for(let i=b.length-1;i>=0;i--){for(let j=i+1;j<b.length;j++)b[i]-=R[i][j]*b[j];b[i]/=R[i][i];}return b;});
 }
-export function academicRisk(payload:MarketPayload,base:CovarianceForecastAnalytics,weights:number[],data:AcademicFactors,namedSelection:number[]=data.names.map((_,i)=>i),selected:number[]=[],shrinkageOverride:number|null=null,forecastOptions:ForecastOptions={sessions:1,weighting:'Equal-weight'}){
+export function academicRisk(payload:MarketPayload,base:Pick<CovarianceForecastAnalytics,'tickers'|'asOf'|'references'>,weights:number[],data:AcademicFactors,namedSelection:number[]=data.names.map((_,i)=>i),selected:number[]=[],shrinkageOverride:number|null=null,forecastOptions:ForecastOptions={sessions:1,weighting:'Equal-weight'},includeComponents=true){
  validateForecastOptions(forecastOptions);
  if(base.asOf>data.through)throw Error(`French factors end on ${data.through}. Choose that date or earlier.`);
  validateAcademicFactors(data);
@@ -43,7 +43,7 @@ export function academicRisk(payload:MarketPayload,base:CovarianceForecastAnalyt
   if(priorFactor<0||data.rows[priorFactor].date!==previous)throw Error('Stock return interval crosses a missing French session.');
   return points[i].close/points[i-1].close-1-r.rf;});});
  if(new Set(namedSelection).size!==namedSelection.length||namedSelection.some(i=>!Number.isInteger(i)||i<0||i>=data.names.length))throw Error('Choose available academic factors.');
- const f=namedSelection.map(k=>rows.map(r=>r.values[k])),betas=timeSeriesExposures(assets,f),fit=hybridRisk(assets,f,selected,shrinkageOverride);
+ const f=namedSelection.map(k=>rows.map(r=>r.values[k])),betas=timeSeriesExposures(assets,f),fit=hybridRisk(assets,f,selected,shrinkageOverride,selected.length?undefined:weights.flatMap((w,i)=>Math.abs(w)>1e-10?[i]:[]),includeComponents);
  const factorRows=data.rows.filter(r=>r.date<=base.asOf).slice(-1008);
  const responsive=forecastOptions.weighting==='Responsive'?tradingFactorCovariance(betas,namedSelection.map(k=>factorRows.map(r=>r.values[k])),fit.panels.statistical,fit.panels.specific,fit.residualCovariance,forecastOptions.sessions):null;
  const matrix=(responsive?.covariance??fit.covariance).map(r=>r.map(v=>252*v));
@@ -56,7 +56,7 @@ export function academicRisk(payload:MarketPayload,base:CovarianceForecastAnalyt
  const fc=responsive?.factorCovariance??centered.map(a=>centered.map(b=>a.reduce((s,v,t)=>s+v*b[t],0)/a.length));
  const market=namedSelection.indexOf(0);
  const marketBetas=market>=0&&fc[market][market]>1e-20?betas.map(b=>b.reduce((s,v,k)=>s+v*fc[k][market],0)/fc[market][market]):undefined;
- return {forecast:{...base,...summarizeCovariance(matrix,base.tickers,weights),riskBreakdown,marketBetas,marketBetaLabel:marketBetas?'French market excess return':undefined,observations:252,forecastSessions:forecastOptions.sessions,horizon:horizonLabel(forecastOptions.sessions),forecastMethod:forecastOptions.weighting==='Responsive'?'Responsive factor risk':'Constant covariance scaling',factorRiskObservations:factorRows.length,expertWeights:[],modelLabel:`Fama–French (${namedSelection.length}) + statistical factors (${selected.length}) · ${forecastOptions.weighting==='Responsive'?'responsive risk':'residual shrinkage'}`,shrinkage:fit.shrinkage},components:fit.components,specificVolatility,
+ return {forecast:{...base,...summarizeCovariance(matrix,base.tickers,weights),riskBreakdown,marketBetas,marketBetaLabel:marketBetas?'French market excess return':undefined,observations:252,forecastSessions:forecastOptions.sessions,horizon:horizonLabel(forecastOptions.sessions),forecastMethod:forecastOptions.weighting==='Responsive'?'Responsive factor risk':'Constant covariance scaling',factorRiskObservations:factorRows.length,expertWeights:[],modelLabel:`${namedSelection.length===6?'Fama–French 5 + momentum':'Fama–French ('+namedSelection.length+')'}${selected.length?' + statistical factors ('+selected.length+')':''} · ${forecastOptions.weighting==='Responsive'?'responsive risk':'residual shrinkage'}`,shrinkage:fit.shrinkage},components:fit.components,specificVolatility,
   factors:namedSelection.map((id,k)=>({name:`French: ${data.names[id]}`,group:id===0?'Core':'Style',unit:'time-series beta',asOf:base.asOf,values:betas.map(b=>b[k])}))};
 }
 

@@ -20,12 +20,13 @@ test('Overview renders covered risk on unchanged capital and names omitted long 
       const original=structuredClone(holdings),html=render(holdings);
       assert.equal((html.match(/Partial coverage/g)||[]).length,1);
       assert.match(html,/TECH excluded from forecast risk/);
-      assert.ok(html.includes(`${missing<0?'-':''}$15 net value treated as calculation cash`));
+      assert.ok(html.includes(`${missing<0?'-':''}$15 net value remains in portfolio exposure`));
       assert.match(html,/Capital basis<small>\$100<\/small>/);
-      assert.match(html,/<th>Gross \/ net exposure<\/th><td>80.0% \/ 80.0%/);
-      assert.match(html,/<th>Positions · effective \/ actual<\/th><td>1.6 \/ 2<\/td>/);
+      assert.ok(html.includes('Gross / net exposure</th><td>95.0% / '+(missing>0?'95.0%':'65.0%')));
+      assert.ok(html.includes('84.2%<small>2 of 3 positions'));
+      assert.match(html,/<th>Positions · actual \/ effective<\/th><td>3 \/ 2.1<\/td>/);
       const expected=portfolioRiskSummary(forecast,{A:.6,B:.2},100);
-      assert.ok(html.includes(`${(expected.volatility*100).toFixed(1)}%`));
+      assert.ok(html.includes(`${(expected.volatility*100).toFixed(2)}%`));
       assert.doesNotMatch(html,/Risk data does not cover every held asset|risk-summary-unavailable/);
       assert.deepEqual(holdings,original);
     }

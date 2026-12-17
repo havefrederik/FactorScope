@@ -54,3 +54,27 @@ test("security drill-down connects holdings to transparent security analytics", 
   assert.match(styles, /\.decomp-factor-0\{fill:#22c55e\}/);
   assert.match(styles, /\.decomp-idio\{fill:#64748b\}/);
 });
+
+test("Only explicit ticker clicks open a security dialog when leaving the Security tab", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /<SecurityAnalysisWorkspace [^>]+onSelectTicker=\{setWorkspaceTicker\}/);
+  assert.match(page, /<OverviewRiskSummary [^>]+onSelectTicker=\{setDrilldownTicker\}/);
+  assert.match(page, /view !== "Security Analysis" && drilldownTicker && [^<]+<SecurityDrilldown /);
+  assert.match(page, /setDrilldownTicker\(null\);\s+setCurrentView\(next\)/);
+  assert.match(page, /if \(event\.key === "Escape"\) setDrilldownTicker\(null\)/);
+  assert.match(page, /onClose=\{\(\) => setDrilldownTicker\(null\)\}/);
+  assert.doesNotMatch(page, /setDrilldownTicker\(workspaceTicker\)/);
+});
+
+test("The portfolio legend stays on the chart and collapses independently of series visibility", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const styles = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+  const chart = page.slice(page.indexOf("function DecompositionChart"), page.indexOf("function DrawdownChart"));
+  assert.match(styles, /\.portfolio-chart-frame \.decomposition-legend\s*\{\s*position:\s*absolute/);
+  assert.doesNotMatch(styles, /\.portfolio-chart-frame \.decomposition-legend\s*\{[^}]*grid-row:\s*2/);
+  assert.match(chart, /className="legend-disclosure" aria-expanded=\{legendOpen\}/);
+  assert.match(chart, /onClick=\{\(\) => setLegendOpen\(open => !open\)\}/);
+  assert.match(chart, /security \|\| legendOpen/);
+  assert.match(chart, /component\.values\[readoutIndex\]/);
+  assert.match(chart, /toggleSeries\(component\.key\)/);
+});

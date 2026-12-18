@@ -1,4 +1,5 @@
 "use client";
+import {openMethodology} from "./methodology-link";
 import {useState} from 'react';
 import type {CovarianceForecastAnalytics} from '@/lib/analytics';
 import {portfolioRiskSummary} from '@/lib/portfolio-risk-summary';
@@ -52,6 +53,6 @@ export default function CompactRiskSummary({showExclusions=true,excludedHoldings
       <div className="risk-summary-table"><table><thead><tr><th>Measure</th><th>{alternative?'Current':`${basisName} basis`}<small>{alternative?`${basisName} · `:''}{usd(basisDollars(current))}</small></th>{after&&<><th>{alternativeLabel}<small>{basisName} · {usd(basisDollars(after))}</small></th><th>Change</th></>}</tr></thead><tbody>{rows.map(row=><tr key={row.label}><th>{row.label}</th><td>{row.value(current!)}{row.detail&&<small>{row.detail(current!)}</small>}</td>{after&&<><td>{row.value(after)}{row.detail&&<small>{row.detail(after)}</small>}</td><td>{row.delta(current!,after)}</td></>}</tr>)}</tbody></table></div>
       <details className="risk-summary-contributors"><summary>Largest risk contributors</summary><table><thead><tr><th>Stock</th><th>Current</th>{after&&<><th>{alternativeLabel}</th><th>Change</th></>}</tr></thead><tbody>{(after??current).contributors.slice(0,5).map(p=>{const before=current!.contributors.find(c=>c.ticker===p.ticker)?.riskShare??(current!.annualDollarRisk>1e-8?0:null);return <tr key={p.ticker}><th>{onSelectTicker?<button onClick={()=>onSelectTicker(p.ticker)}>{p.ticker} ↗</button>:p.ticker}</th><td>{pct(before)}</td>{after&&<><td>{pct(p.riskShare)}</td><td>{change(before,p.riskShare)}</td></>}</tr>})}</tbody></table></details>
     </>}
-    <footer><button onClick={onMethodology??(()=>window.dispatchEvent(new CustomEvent('factorscope-open-about')))}>Definitions in About ↗</button>{current&&current.commonShare===null&&<span>Factor split unavailable</span>}{current&&current.beta===null&&<span>Market beta unavailable</span>}</footer>
+    <footer><button onClick={onMethodology??(()=>openMethodology("risk-summary"))}>Definitions in About ↗</button>{current&&current.commonShare===null&&<span>Factor split unavailable</span>}{current&&current.beta===null&&<span>Market beta unavailable</span>}</footer>
   </section>;
 }

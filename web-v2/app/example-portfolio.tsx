@@ -29,15 +29,17 @@ export default function ExamplePortfolio({valuation,riskSummary,payload,example,
     <div className="portfolio-overview-grid">
       <div className="portfolio-chart-stack">
         <section className="panel example-chart overview-main-chart">
-          <div className="portfolio-chart-tabs" role="tablist" aria-label="Portfolio charts">
-            {(["Attribution","Returns by group"] as const).map(tab=><button key={tab} role="tab" aria-selected={chartView===tab} className={chartView===tab?"active":""} onClick={()=>{setChartView(tab);if(tab==="Returns by group"&&chartView!=="Returns by group"){setGrouping("Sectors");setSelectedGroup(null);}}}>{tab}</button>)}
+          <div className="portfolio-chart-header">
+            <div className="portfolio-chart-tabs" role="tablist" aria-label="Portfolio charts">
+            {(["Attribution","Returns by group"] as const).map(tab=><button key={tab} role="tab" aria-selected={chartView===tab} tabIndex={chartView===tab?0:-1} className={chartView===tab?"active":""} onClick={()=>{setChartView(tab);if(tab==="Returns by group"&&chartView!=="Returns by group"){setGrouping("Sectors");setSelectedGroup(null);}}}>{tab}</button>)}
+            </div>
             <details className="example-settings chart-period"><summary aria-label="Choose portfolio period">Period <span>{example.analytics.startDate} — {example.analytics.endDate}</span></summary><div className="example-settings-body"><div className="example-controls"><label>First month<input aria-label="Portfolio first month" type="month" value={firstMonth} max={end.slice(0,7)} onChange={e=>e.target.value&&setFirstMonth(e.target.value)}/></label></div></div></details>
           </div>
           <div className={chartView==="Attribution"?"portfolio-chart-content overview-decomposition":"portfolio-chart-content"} role="tabpanel" aria-label={chartView}>
             {chartView==="Attribution"&&(decomposition?renderDecomposition(decomposition):<p className="archive-table-note">Factor history is incomplete for this period. Choose a more recent starting month.</p>)}
             {chartView==="Returns by group" && <>
-              <div className="holdings-grouping group-chart-controls">
-                <div role="group" aria-label="Group chart and holdings">
+              <div className="group-chart-controls">
+                <div className="holdings-grouping" role="group" aria-label="Group chart and holdings">
                   {(["Stocks","Sectors",...(example.days.some(d=>d.values.some(v=>v<0))?["Long / short"]:[])] as PortfolioGrouping[]).map(mode=><button key={mode} className={grouping===mode?"active":""} aria-pressed={grouping===mode} onClick={()=>{setGrouping(mode);setSelectedGroup(null);}}>{mode}</button>)}
                 </div>
                 {!selectedSector&&<h2 className="group-contribution-title">Contribution to portfolio return</h2>}

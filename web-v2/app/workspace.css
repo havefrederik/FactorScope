@@ -1,0 +1,504 @@
+/* Shared frame, navigation and controls for all analytical workspaces. */
+.app-shell {
+  --gutter: clamp(14px, 1.5vw, 24px);
+  --pad: 15px;
+  --gap: 14px;
+  --muted: #a8aba5;
+  --secondary: #c6c8c1;
+  --control: #131514;
+  --stroke: #424642;
+  --selected: #343731;
+  --hover: #252826;
+  --focus: #a9cacf;
+  --header: #1d201e;
+  --tab-height: 31px;
+  --measure: 11.5px;
+  --label: 12px;
+  --title: 14px;
+  font-family: var(--font-geist-sans, Arial), Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+}
+.app-shell :is(button, input, select, summary, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.app-shell :is(select, summary, input[type=checkbox], button):enabled {cursor: pointer}
+.app-shell :is(button, input, select):disabled {cursor: not-allowed}
+.app-shell .topbar, .portfolio-toolbar {
+  padding-inline: max(var(--gutter), calc((100% - 1900px) / 2 + var(--gutter)));
+}
+.app-shell .topbar {min-height: 50px; height: auto; gap: 24px; padding-block: 0}
+.brand {font-size: 17px; gap: 8px; align-items: center}
+.brandmark {height: 25px; width: 25px; font-size: 16px}
+.topbar .primary-navigation {gap: 0; min-height: 50px; margin: 0 !important}
+.topbar .model-date {font-size: var(--measure); max-width: 39%}
+.portfolio-toolbar {gap: 7px 12px; padding-block: 8px; min-height: 48px; background: var(--panel)}
+.portfolio-toolbar .portfolio-switcher select, .toolbar-dates .date-control label,
+.portfolio-tools button, .example-settings.chart-period summary {
+  display: flex; align-items: center; min-height: 32px; border: 1px solid var(--stroke);
+  padding: 5px 10px; background: var(--control); border-radius: 4px; font-size: var(--measure); color: var(--text);
+}
+.portfolio-toolbar .portfolio-switcher select {width: 208px; font-weight: 550; font-size: 12px}
+.toolbar-dates .date-control label {padding-inline: 8px}
+.toolbar-dates .covariance-date-control {min-width: 0}
+.toolbar-dates .date-control > span {display: inline; font-size: 11px; color: var(--muted); letter-spacing: 0; margin-right: 1px}
+.toolbar-dates .date-control input {font: inherit; background: transparent; width: 113px; min-width: 0}
+.toolbar-dates .date-control i {color: var(--muted)}
+.toolbar-value {padding-left: 12px; font: 550 14px var(--font-geist-sans, Arial), Arial, sans-serif}
+.toolbar-holdings {font-size: var(--measure)}
+.portfolio-tools {flex-wrap: wrap; max-width: 100%; gap: 6px}
+.portfolio-tools button {background: transparent; color: var(--secondary)}
+.portfolio-tools button:hover, .chart-period summary:hover {background: var(--hover); border-color: var(--muted)}
+.app-shell .workspace {padding: 0 var(--gutter) 32px}
+.workspace > .section-tabs {
+  background: none; width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  gap: 0 20px; padding: 0; margin: 0 0 var(--gap); flex-wrap: wrap; overflow: visible;
+}
+.topbar .primary-navigation button, .workspace > .section-tabs button {
+  display: inline-flex; align-items: center; justify-content: center; margin: 0;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  padding: 2px 0 0; background: none; color: var(--muted); font-size: 12.5px;
+  font-weight: 500; line-height: 1.3; min-height: 41px; white-space: nowrap;
+}
+.topbar .primary-navigation button {padding-inline: 14px; font-size: 13px}
+.topbar .primary-navigation button.active, .workspace > .section-tabs button.active {
+  background: none; color: var(--text); border-color: var(--cyan); font-weight: 600;
+}
+.topbar .primary-navigation button:enabled:hover, .workspace > .section-tabs button:enabled:hover {color: white; border-color: var(--muted)}
+.site-footer {font-size: 11px; color: var(--muted); gap: 12px; flex-wrap: wrap}
+
+/* Local switches change what is shown in one view. */
+.app-shell :is(.risk-view-tabs, .chart-mode, .segmented, .lab-tabs, .stat-tabs, .compare-detail-tabs,
+    .security-analysis-tabs, .risk-summary-basis, .holdings-grouping, .csv-kind-selector) {
+  display: inline-flex; align-items: center; flex-wrap: wrap; max-width: 100%; min-width: 0;
+  gap: 2px; padding: 2px; background: var(--control); border: 1px solid var(--line);
+  border-radius: 5px; width: fit-content; margin-block: 0; vertical-align: middle;
+}
+.app-shell .risk-view-tabs {margin-bottom: var(--gap)}
+.app-shell :is(.risk-view-tabs, .chart-mode, .segmented, .lab-tabs, .stat-tabs, .compare-detail-tabs,
+    .security-analysis-tabs, .risk-summary-basis, .holdings-grouping, .portfolio-chart-tabs,
+    .csv-kind-selector, .benchmark-chart-controls, .performance-controls, .hedge-chart-controls) > button {
+  display: inline-flex; align-items: center; justify-content: center; background: transparent;
+  border: 0; border-radius: 3px; color: var(--muted); padding: 4px 10px; margin: 0;
+  min-height: calc(var(--tab-height) - 4px); font: 500 var(--label)/1.35 var(--font-geist-sans, Arial), Arial, sans-serif;
+  white-space: normal; text-align: center; letter-spacing: normal; text-transform: none;
+}
+.app-shell :is([role=tablist]:not(.section-tabs), .chart-mode, .segmented, .risk-summary-basis, .holdings-grouping,
+    .csv-kind-selector, .benchmark-chart-controls, .performance-controls, .hedge-chart-controls) > button:enabled:hover {background: var(--hover); color: white}
+.app-shell :is(.risk-view-tabs, .chart-mode, .segmented, .lab-tabs, .stat-tabs, .compare-detail-tabs,
+    .security-analysis-tabs, .risk-summary-basis, .holdings-grouping, .portfolio-chart-tabs,
+    .csv-kind-selector, .benchmark-chart-controls, .performance-controls, .hedge-chart-controls)
+    > button:is(.active, .selected, .on, [aria-pressed=true], [aria-selected=true]) {
+  color: var(--text); background: var(--selected); box-shadow: inset 0 0 0 1px #ffffff0f;
+}
+.app-shell :is(.risk-summary-basis, .holdings-grouping, .chart-mode) > button {min-height: 24px; padding: 3px 8px; font-size: 11px}
+.app-shell .risk-summary-basis {flex-wrap: nowrap; flex-shrink: 0}
+.risk-summary-basis button {white-space: nowrap}
+.app-shell .segmented {margin-inline: 0}
+
+/* Align headings, inputs and values without recoloring chart series. */
+.workspace .panel {border-color: var(--line); border-radius: 7px}
+.workspace :is(.panel-title, .archive-date-heading, .risk-summary-heading) {
+  display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; height: auto;
+  padding: 9px var(--pad); gap: 6px 12px; border-color: var(--line);
+}
+.workspace :is(.panel-title, .risk-summary-heading, .archive-date-heading, .stat-panel > header) :is(h2,h3),
+.workspace :is(.panel-title, .risk-summary-heading) > strong, .workspace .overview-summary h3,
+.workspace .archive-date-heading > strong, .workspace .strategy-close h3 {
+  font-size: var(--title); line-height: 1.4; font-weight: 600; margin: 0;
+  color: var(--text); letter-spacing: -.01em;
+}
+.workspace .panel-title > :is(span, small), .workspace .panel-title > div > span {
+  color: var(--muted); font-size: var(--measure); margin: 0; line-height: 1.45; overflow-wrap: anywhere;
+}
+.workspace .panel-title > div:has(h2,h3) {display: flex; align-items: baseline; gap: 3px 10px; flex-wrap: wrap}
+.workspace :is(.panel-title, .compare-review-header, .risk-summary-heading) > :is(a,button):last-child {margin-left: auto}
+.workspace :is(.method-link, .optimizer-method-link, .compare-method-link, .hedge-method,
+    .security-analysis-toolbar > button, .panel-title > a, a[href^="#about-"], .proposal-link, .text-link),
+.workspace .compact-risk-summary footer button {
+  padding: 0; color: var(--secondary); font-size: var(--measure); line-height: 1.55;
+  text-underline-offset: 3px; text-decoration-color: var(--stroke); border: 0; background: none;
+}
+.workspace :is(a[href^="#about-"], .method-link, .text-link, .proposal-link, .security-analysis-toolbar > button):hover {color: white; text-decoration: underline}
+.app-shell :where(.workspace, .csv-upload-dialog, .security-drilldown)
+  :is(select, input[type=date], input[type=number], input[type=text], input[type=search], textarea):not(:disabled) {
+  background-color: var(--control); border-color: var(--stroke); color: var(--text);
+}
+.workspace :is(.stat-controls, .benchmark-controls, .hedge-control-grid, .optimizer-config-controls, .optimizer-risk-controls,
+    .compare-controls, .archive-date-heading, .quality-comparison-controls, .forecast-page-toolbar, .lab-setting,
+    .stress-custom, .hedge-validation-controls, .security-selector-panel, .security-picker, .exposure-precision)
+    :is(select, input:not([type=checkbox],[type=range],[type=file])) {
+  font: 400 var(--label)/1.35 var(--font-geist-sans, Arial), Arial, sans-serif;
+  min-height: 32px; padding: 5px 8px; border: 1px solid var(--stroke); border-radius: 4px;
+  min-width: 0; max-width: 100%;
+}
+.workspace :is(.stat-controls, .benchmark-controls, .hedge-control-grid, .optimizer-config-controls, .optimizer-risk-controls,
+    .compare-controls, .archive-date-heading, .quality-comparison-controls, .forecast-page-toolbar, .lab-setting,
+    .stress-custom, .hedge-validation-controls, .security-selector-panel, .exposure-precision) label {
+  font-size: var(--measure); font-weight: 450; color: var(--secondary); min-width: 0; max-width: 100%;
+}
+.workspace :is(.panel, .stat-workspace, .editor-panel) :where(table) {font-variant-numeric: tabular-nums}
+.workspace :is(.panel, .stat-workspace, .editor-panel) table thead th {
+  font-size: 11px; font-weight: 500; line-height: 1.4; letter-spacing: normal; text-transform: none;
+  background-color: var(--header); color: var(--secondary); border-color: var(--line);
+}
+.workspace .panel :where(tbody tr:hover) {background-color: #ffffff04}
+.workspace .panel :where(tbody td) {border-color: var(--line)}
+.workspace :is(.lab-note, .stat-note, .optimizer-factor-note, .covariance-comparison-note, .archive-table-note,
+    .hedge-validation-caption, .holdings-definitions, .compare-context) {font-size: var(--measure); line-height: 1.55; color: var(--muted)}
+.app-shell :is(.prototype-warning, .risk-summary-coverage, .benchmark-coverage, .csv-import-status) {
+  background: #23211b; border-color: #564930; font-size: var(--measure); color: #d7cebb; line-height: 1.5;
+}
+.app-shell :is(.prototype-warning, .risk-summary-coverage, .benchmark-coverage) :is(span, strong, b) {color: #e4c080; font-size: var(--measure); letter-spacing: normal}
+.app-shell :is(.prototype-warning, .risk-summary-coverage, .benchmark-coverage) p {font-size: inherit; color: inherit; margin: 0}
+.workspace .prototype-note {padding: 9px var(--pad); margin: 0 0 var(--gap); gap: 5px 14px}
+.workspace .prototype-note > span {white-space: nowrap; font-weight: 600; text-transform: none}
+.workspace .prototype-error {color: #f0b3b4; font-size: var(--label)}
+.workspace .prototype-error p {color: inherit; font-size: inherit}
+
+
+/* Overview, positions and security all use the same return units and legend. */
+.workspace .portfolio-overview-grid {margin-top: 0; gap: var(--gap)}
+.workspace .portfolio-side-stack, .workspace .portfolio-chart-stack {gap: var(--gap)}
+.workspace :is(.portfolio-chart-header, .group-chart-controls, .holdings-toolbar) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  padding: 8px var(--pad); justify-content: space-between; border-bottom: 1px solid var(--line);
+}
+.workspace .portfolio-chart-tabs, .workspace .holdings-basis {padding: 0; gap: 4px; border: 0}
+.workspace .holdings-basis label, .group-chart-controls .group-contribution-title {font-size: var(--measure); font-weight: 450; color: var(--muted)}
+.workspace .group-return-legend button {font-size: 11px}
+.workspace .group-return-caption {font-size: 11px; line-height: 1.4; color: var(--muted)}
+.workspace .holdings-basis select {margin-left: 6px; padding: 4px 8px; font-size: var(--measure)}
+.workspace .example-portfolio .overview-summary .example-metrics article > span {font-size: 11px}
+.workspace .example-portfolio .overview-summary .example-metrics article strong {font-family: inherit; font-size: 20px; font-weight: 550; letter-spacing: -.025em}
+.workspace .example-portfolio .overview-summary .example-metrics article {gap: 4px}
+.workspace .archive-date-panel .archive-date-heading {padding-inline: 0}
+.workspace .archive-date-panel .archive-date-summary {font-size: var(--measure)}
+.workspace .portfolio-chart-frame .decomposition-legend {z-index: 4}
+.workspace .portfolio-chart-frame .decomposition-legend:not(.folded) {background: rgb(20 21 20 / 97%)}
+.app-shell .legend-columns > span {display: block; white-space: nowrap; font-size: 10.5px}
+.app-shell .decomposition-date-axis:has(.decomposition-hover-date) > span {visibility: hidden}
+.example-settings.chart-period summary {gap: 8px; color: var(--muted); font-weight: 400}
+.example-settings.chart-period summary span {display: inline; color: var(--text); font-size: var(--measure)}
+.app-shell .decomposition-toolbar {
+  padding: 6px var(--pad); font-size: var(--measure); min-height: 41px; height: auto;
+  letter-spacing: normal; border-color: var(--line); flex-wrap: wrap;
+}
+.app-shell .decomposition-toolbar b {font: inherit; color: var(--muted)}
+.app-shell .decomposition-frame {margin: 10px var(--pad) 0}
+.app-shell .portfolio-chart-frame .decomposition-legend.has-betas:not(.folded) {width: 350px}
+.app-shell .decomposition-legend {color: var(--secondary)}
+.app-shell .decomposition-legend.has-betas {
+  --legend-cols: 8px minmax(0, 1fr) 53px 77px;
+  --legend-gap: 6px;
+}
+.app-shell .decomposition-legend.has-betas :is(.legend-columns, .decomposition-series-toggle) {
+  display: grid; align-items: center; grid-template-columns: var(--legend-cols); gap: var(--legend-gap);
+}
+.app-shell .decomposition-legend .legend-columns {
+  grid-column: 1 / -1; color: var(--muted); font-size: 10.5px; font-weight: 450; padding: 2px 0 4px; text-align: right;
+}
+.legend-columns > span:first-child {grid-column: span 2; text-align: left}
+.app-shell .decomposition-legend .decomposition-series-toggle .legend-beta {
+  font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; color: var(--secondary);
+}
+.app-shell .decomposition-legend .decomposition-series-toggle b {text-align: right; font-weight: 550; font-family: inherit}
+.app-shell .decomposition-legend .decomposition-series-toggle:hover {background: #ffffff10; color: white}
+.app-shell .decomposition-legend .decomposition-readout-date {font-size: var(--measure); line-height: 1.45; color: var(--muted)}
+.app-shell .decomposition-readout-date time {color: var(--text); font: inherit}
+.workspace .overview-summary .strategy-close {font-size: var(--title); gap: 5px 10px; align-items: baseline}
+.workspace .overview-summary .strategy-close strong {font-size: 15px}
+.workspace .overview-summary :is(.valuation-detail, .sample-selection) {font-size: 11px; color: var(--muted)}
+.workspace .compact-risk-summary .risk-summary-context {font-size: var(--measure); line-height: 1.45; padding: 0 var(--pad) 10px}
+.workspace .risk-summary-coverage {padding: 9px var(--pad)}
+.workspace .risk-summary-coverage strong {display: inline; margin-right: 6px}
+.workspace .risk-summary-table :is(th,td) {font-size: var(--measure)}
+.workspace .position-forecast :is(.position-head, .position-row) {
+  padding: 9px var(--pad); border-color: var(--line); font-size: var(--label); gap: 12px; align-items: center;
+}
+.workspace .position-forecast .position-head {font-size: 11px; color: var(--secondary); letter-spacing: 0; background: var(--header)}
+.position-forecast :is(.position-head, .position-row) > :nth-child(n+3) {text-align: right; justify-content: flex-end}
+.position-forecast .position-row:hover {background: var(--panel2)}
+.position-forecast .position-row strong {font-weight: 550}
+.workspace .position-forecast .ticker-link :is(small,em) {font-size: 11px; color: var(--muted); opacity: 1; letter-spacing: 0}
+.workspace .ticker-link:hover em {color: var(--text)}
+.workspace .security-selector-panel, .app-shell .security-decomposition {background: var(--panel)}
+.workspace .security-workspace .security-selector-panel {padding: 10px var(--pad); gap: var(--pad)}
+.workspace .security-selector-panel > label {gap: 5px}
+.workspace .security-selector-panel > label span {letter-spacing: 0; font-size: 11px; color: var(--muted); font-weight: 500}
+.workspace .security-selector-panel select {padding-right: 30px}
+.workspace .security-selection-summary {border-color: var(--line); padding-left: var(--pad)}
+.security-selection-summary strong {font-size: 20px}
+.security-selection-summary :is(b,span), .security-title span {font-size: var(--measure); color: var(--muted)}
+.app-shell .security-analysis-toolbar {margin-bottom: 10px}
+.app-shell .security-overlay-controls {font-size: var(--label); padding: 9px var(--pad); gap: 8px 16px}
+.app-shell .security-overlay-controls small {font-size: var(--measure)}
+.app-shell .security-overlay-controls input {width: 14px; height: 14px; accent-color: var(--cyan)}
+.app-shell .security-drilldown {background: var(--bg); border-color: var(--line)}
+.app-shell .drilldown-header {padding: 14px 20px; background: var(--panel); border-color: var(--line)}
+.app-shell .drilldown-body {padding: var(--gap) 20px 24px}
+.app-shell .security-title {margin: 0; gap: 14px}
+.app-shell .security-title h2 {font-size: 23px}
+.app-shell .security-title :is(span,strong) {line-height: 1.35}
+.app-shell .drilldown-close {border-color: var(--stroke); background: var(--control); color: var(--text)}
+.app-shell .security-chart-frame .decomposition-legend {padding: 5px 12px 12px 0; gap: 1px; border-color: var(--line)}
+.app-shell .security-chart-frame .decomposition-legend.has-betas {grid-template-columns: minmax(0,1fr)}
+@media (min-width: 901px) {
+  .app-shell .security-chart-frame {grid-template-columns: minmax(275px, 320px) minmax(0, 1fr) 55px; gap: 8px}
+  .app-shell .security-decomposition .decomposition-chart {min-height: 390px}
+  .app-shell .security-chart-frame .decomposition-axis {width: 55px}
+}
+@container (max-width: 640px) {
+  .app-shell .portfolio-chart-frame .decomposition-legend.has-betas {--legend-cols: 7px minmax(0,1fr) 49px 72px; --legend-gap: 4px}
+}
+
+
+/* Forecasts, comparisons, construction and research. */
+.workspace :is(.benchmark-workspace, .lab-workspace, .optimizer-workspace, .optimizer-shared-setup,
+  .hedge-support, .hedge-results, .stress-workspace, .stress-grid, .stat-workspace, .compare-workspace,
+  .compare-analysis, .security-workspace, .forecast-quality, .quality-grid) {gap: var(--gap); min-width: 0}
+.workspace :is(.compare-period-row, .compare-options-row, .compare-allocation-row, .stat-controls,
+    .forecast-page-toolbar, .compare-review-header, .strategy-purpose-actions, .stress-actions,
+    .compare-toolbar, .optimizer-toolbar > div, .hindsight-run-actions) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0;
+}
+.workspace :is(.compare-toolbar, .optimizer-toolbar > div, .hindsight-run-actions) {gap: 7px}
+.workspace :is(.compare-toolbar, .compare-replay-controls, .optimizer-config-controls, .optimizer-toolbar,
+    .hindsight-run-actions, .historical-test-actions, .strategy-purpose-actions, .panel-actions, .compare-saved,
+    .hedge-validation-controls, .lab-actions, .compare-save-controls, .csv-upload-help) button,
+.workspace :is(.compare-hindsight-link, .exposure-export, .forecast-history-link, .forecast-quality button:not(.segmented *)) {
+  background: var(--panel2); color: var(--text); border: 1px solid var(--stroke); border-radius: 4px;
+  padding: 6px 10px; font-size: var(--measure); font-weight: 500; line-height: 1.4; min-height: 32px;
+}
+.workspace :is(.compare-toolbar, .optimizer-toolbar, .optimizer-config-controls, .lab-actions,
+    .historical-test-actions, .hindsight-run-actions, .hedge-validation-controls) button:enabled:hover,
+.workspace :is(.compare-hindsight-link, .exposure-export, .forecast-history-link):hover {border-color: var(--muted)}
+.workspace .optimizer-toolbar:has(.optimizer-apply:disabled) .optimizer-solve:enabled,
+.workspace .optimizer-toolbar .optimizer-apply:enabled, .workspace .lab-actions .lab-run:enabled {
+  background: var(--cyan); color: #1b1d1b; border-color: var(--cyan); font-weight: 650;
+}
+.workspace .optimizer-toolbar button:disabled {background: transparent; opacity: .6}
+.workspace .optimizer-actions {padding: 10px var(--pad); background: var(--panel); box-shadow: none}
+.workspace .optimizer-toolbar {font-size: var(--measure); gap: 10px}
+.workspace .optimizer-toolbar > span {flex: 1 1 370px; line-height: 1.45}
+.workspace .optimizer-toolbar b:first-child {font-size: 13px; font-weight: 600}
+.workspace .optimizer-decision-context {margin-top: 2px; font-size: var(--measure)}
+.workspace .optimizer-risk-model > .panel-title {padding: 8px var(--pad)}
+.workspace .optimizer-risk-controls, .workspace .benchmark-controls .optimizer-config-controls {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(224px,100%),1fr));
+  padding: 12px var(--pad); gap: 10px 14px; align-items: end;
+}
+.workspace .optimizer-risk-controls select {width: 100%}
+.workspace .optimizer-config > summary, .workspace .optimizer-risk-model > details > summary,
+.workspace .optimizer-stock-limits > summary, .workspace .hedge-universe summary,
+.workspace .optimizer-backtest > details > summary, .workspace .benchmark-months > summary,
+.workspace .security-risk-details > summary, .workspace .compare-saved summary {
+  font-size: var(--label); font-weight: 500; color: var(--secondary); line-height: 1.5; cursor: pointer;
+}
+.workspace .compare-view-switch .replay-shortcut {margin-left: auto}
+.workspace .lab-summary-table {background: var(--panel)}
+.workspace .lab-summary-table :is(td, th) {border-color: var(--line); padding: 9px 12px}
+.workspace .lab-summary-table tbody th {color: var(--secondary)}
+.workspace .compare-context h2, .workspace .strategy-purpose h2, .workspace .stat-controls h2,
+.workspace .hedge-support header :is(h2,h3), .workspace .compare-review-header h3 {
+  font-size: var(--title); line-height: 1.4; font-weight: 600; margin: 0; color: var(--text);
+}
+.workspace .compare-context > span, .workspace .strategy-purpose :is(p,small), .workspace .stat-controls span,
+.workspace .compare-review-header span, .workspace .hedge-support header span,
+.workspace .stat-panel header > span, .workspace .benchmark-horizon {
+  font-size: var(--measure); color: var(--muted); line-height: 1.45; margin: 0;
+}
+.workspace .compare-workflow-context {background: #23211b; color: #e4c080; font-size: var(--measure)}
+.workspace .compare-toolbar .compare-replay-controls label {flex-wrap: wrap}
+.workspace .compare-weight-input {background: var(--control); border-color: var(--stroke)}
+.workspace .compare-controls .compare-allocation-row, .workspace .compare-controls .compare-options-row {padding: 10px var(--pad)}
+.workspace :is(.compare-editor, .compare-summary, .hedge-support, .lab-construction, .benchmark-comparison) table {font-size: var(--label)}
+.workspace :is(.compare-editor, .compare-summary, .hedge-support, .lab-construction, .benchmark-comparison) :is(td,th) {
+  padding: 9px 12px; border-color: var(--line); font-variant-numeric: tabular-nums;
+}
+.workspace :is(.compare-editor, .compare-summary, .hedge-support, .lab-construction, .benchmark-comparison) :is(td,th) small {
+  font-size: 11px; color: var(--muted); line-height: 1.4;
+}
+.workspace :is(.hedge-ranking tr.selected, .stress-rank.active) {background: var(--selected); box-shadow: inset 3px 0 var(--cyan)}
+.workspace .hedge-ranking tr.selected button {color: var(--text)}
+.workspace .hedge-support header, .workspace .stat-panel > header {padding: 10px var(--pad); gap: 6px 12px; flex-wrap: wrap; border-color: var(--line)}
+.workspace .hedge-control-grid {padding: 12px var(--pad); gap: 10px; align-items: end}
+.workspace .hedge-validation-controls {gap: 10px; padding: var(--pad)}
+.workspace .hedge-validation-controls label {flex: 0 1 173px; min-width: 138px; width: auto}
+.workspace .hedge-validation-controls :is(input,select) {width: 100%}
+.workspace .hedge-universe {padding: 0 var(--pad) 12px; font-size: var(--measure)}
+.workspace .stress-rank {padding: 12px var(--pad); color: var(--text); gap: 7px; border-color: var(--line); font-size: 13px}
+.workspace .stress-rank small {font-size: 11px; color: var(--muted); margin-top: 2px}
+.workspace .stress-rank:hover {background: var(--hover)}
+.workspace .stress-custom {padding: var(--pad)}
+.workspace .stress-custom input[type=range] {accent-color: var(--cyan)}
+.workspace .stress-custom h3 {font-size: var(--title); margin: 0 0 12px}
+.workspace .stress-custom label {margin-top: 10px; font-size: var(--label); color: var(--secondary)}
+.workspace :is(.stress-impact, .stress-components, .benchmark-metrics) {padding: 14px var(--pad); gap: 14px 28px; flex-wrap: wrap}
+.workspace .benchmark-metrics > div {gap: 4px; min-width: 0}
+.workspace :is(.stress-impact, .benchmark-metrics) strong {font-weight: 550; font-size: 22px; margin: 0; line-height: 1.4}
+.workspace :is(.stress-impact, .benchmark-metrics, .stress-components) :is(span,small) {font-size: var(--measure); color: var(--muted)}
+.workspace .stress-components b {font-weight: 550; font-size: 16px; margin: 2px 0}
+.workspace .benchmark-chart-controls {padding: 9px var(--pad); flex-wrap: wrap; gap: 4px}
+.workspace .benchmark-horizon {padding-bottom: 7px}
+.workspace .forecast-page-toolbar label {margin: 0; gap: 6px}
+.workspace .forecast-page-toolbar select {max-width: min(282px, 100%)}
+.workspace .strategy-purpose-actions {flex-direction: row}
+.workspace .strategy-purpose {padding: 10px var(--pad); gap: 10px; flex-wrap: wrap}
+.workspace .strategy-purpose > div:first-child, .workspace .stat-controls:first-child > div, .workspace .compare-context {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+}
+.workspace .stat-controls {justify-content: flex-start}
+.workspace .stat-controls > a {margin-left: auto}
+.workspace .stat-controls label {display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px}
+.workspace .stat-controls .stat-tabs {margin-right: auto}
+.workspace .stat-workspace .stat-note {margin: 0}
+.workspace .stat-panel .stat-note {margin: 10px var(--pad)}
+.workspace .stat-panel header select {font-size: var(--label); padding: 5px 8px; border-radius: 4px}
+.workspace .covariance-toolbar p, .workspace .covariance-matrix-detail {font-size: var(--measure); color: var(--muted)}
+.workspace .exposure-plot-controls {padding: 9px var(--pad); gap: 10px; color: var(--secondary)}
+.workspace .exposure-precision {font-size: var(--measure)}
+.workspace .covariance-comparison :is(header,.covariance-comparison-heading,.covariance-toolbar),
+.workspace .covariance-comparison .covariance-comparison-note {padding: 11px var(--pad); gap: 9px}
+.workspace .covariance-comparison h2 {font-size: var(--title); font-weight: 600}
+.workspace .covariance-comparison :is(header > span,label,.covariance-comparison-note,.covariance-comparison-heading p) {
+  font-size: var(--measure); color: var(--muted); letter-spacing: 0; line-height: 1.45;
+}
+.workspace .covariance-comparison-heading p {margin-top: 3px}
+.workspace .covariance-comparison-heading label {gap: 5px; max-width: 100%; min-width: 0}
+.workspace .covariance-comparison-heading select {font-size: var(--label); min-height: 32px; min-width: 0; padding: 5px 8px; border-radius: 4px}
+.workspace .covariance-risk-comparison > div {padding: 12px var(--pad); gap: 4px}
+.workspace .covariance-risk-comparison > div:last-child {background: var(--header)}
+.workspace :is(.stat-metrics, .covariance-risk-comparison) :is(span,small) {font-size: var(--measure); letter-spacing: 0; color: var(--muted); line-height: 1.45}
+.workspace :is(.stat-metrics, .covariance-risk-comparison) strong {font-size: 22px; font-weight: 550; line-height: 1.4}
+.workspace .stat-metrics {gap: var(--gap)}
+.workspace .stat-metrics article {background: var(--panel); padding: 12px var(--pad); border-color: var(--line); border-radius: 7px; min-width: 0}
+.workspace .stat-metrics span {margin-bottom: 4px}
+.workspace .stat-controls > strong {font-size: var(--title); font-weight: 600}
+.workspace .stat-workspace > p {font-size: var(--label)}
+.workspace .benchmark-comparison .panel-title button {padding: 6px 10px; min-height: 32px; font-size: var(--measure); color: var(--text); border-color: var(--stroke)}
+.app-shell .csv-upload-dialog .csv-kind-selector + p {margin: 10px 0}
+.app-shell .csv-upload-dialog .csv-upload-help {margin: 12px 0}
+
+/* Documentation has a reading measure, distinct from full-width data tables. */
+.app-shell[data-section="About"] .topbar {position: sticky; top: 0}
+.workspace .about-page-head, .workspace .about-guide {max-width: 1240px; margin-inline: auto}
+.workspace .about-page-head {margin-block: 18px 14px; padding: 0}
+.workspace .about-page-head h1 {font-size: 22px; font-weight: 550; letter-spacing: -.025em; margin: 0}
+.workspace .guide-nav {top: 72px; gap: 3px}
+.workspace .guide-nav > strong {color: var(--muted); font-size: 11px; font-weight: 550}
+.workspace .guide-nav a {padding: 8px 10px; font-size: 13px; color: var(--secondary); line-height: 1.5}
+.workspace .guide-nav a:hover, .workspace .guide-nav a[aria-current] {background: var(--selected); color: var(--text); text-decoration: none}
+.workspace .guide-content {gap: var(--gap)}
+.workspace .guide-section {padding: clamp(16px,2vw,26px)}
+.workspace .guide-section, .workspace .guide-section [id^="about-"] {scroll-margin-top: 72px}
+.workspace .guide-section h2 {font-size: 20px; font-weight: 550; margin-bottom: 12px; letter-spacing: -.02em}
+.workspace .guide-section h3 {font-size: 16px; font-weight: 550; margin: 22px 0 6px}
+.workspace .guide-section :is(p,li,dd,details p) {font-size: 14px; line-height: 1.65; color: var(--secondary); max-width: 98ch}
+.workspace .guide-section :is(summary,dt) {font-size: 14px; line-height: 1.55; color: var(--text)}
+.workspace .guide-section :is(table,code) {font-size: 13px}
+.app-shell .csv-upload-dialog {border-radius: 8px; padding: 22px}
+.app-shell .csv-upload-heading h2 {font-size: 18px; font-weight: 550}
+.app-shell .csv-upload-dialog :is(p,button,a,pre) {font-size: 13px; line-height: 1.5}
+.app-shell .csv-upload-dialog .csv-kind-selector {margin: 14px 0 0}
+.app-shell .csv-upload-dialog .csv-kind-selector button {font-size: var(--label)}
+
+
+/* Collapse grids before their controls run out of room. Keep data tables independently scrollable. */
+@media (max-width: 1100px) {
+  .app-shell .topbar {gap: 12px}
+  .topbar .primary-navigation button {padding-inline: 10px}
+  .topbar .model-date {max-width: 29%; font-size: 11px}
+  .portfolio-toolbar {gap: 6px 9px}
+  .toolbar-value {padding-left: 9px}
+  .workspace .optimizer-toolbar > div {width: auto}
+  .workspace .optimizer-toolbar > div > button {flex: 1 1 auto}
+  .workspace .stress-grid {grid-template-columns: minmax(225px,.62fr) minmax(0,1.5fr)}
+  .workspace .guide-section, .workspace .guide-section [id^="about-"] {scroll-margin-top: 114px}
+}
+@media (max-width: 940px) {
+  .app-shell .topbar {padding-top: 8px; flex-wrap: wrap; gap: 5px}
+  .topbar .model-date {max-width: 54%}
+  .topbar .primary-navigation {min-height: 39px; order: 1; flex: 0 0 100%; gap: 0}
+  .topbar .primary-navigation button {min-height: 38px; flex: 1 1 auto; padding: 2px 6px 0}
+  .portfolio-toolbar .toolbar-value {margin-left: auto}
+  .portfolio-toolbar .portfolio-tools {width: 100%; margin-left: 0}
+  .workspace .guide-nav {top: 104px}
+  .workspace .optimizer-actions {position: static}
+  .workspace .hedge-control-grid {grid-template-columns: repeat(auto-fit,minmax(min(190px,100%),1fr))}
+  .workspace .benchmark-controls .optimizer-config-controls {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .workspace .security-chart-frame .decomposition-legend {padding: 10px 0}
+  .workspace .forecast-page-toolbar a, .workspace .stat-controls > a {margin-left: 0}
+}
+@media (max-width: 740px) {
+  .app-shell {--gutter: 10px; --gap: 11px; --pad: 12px; --tab-height: 36px}
+  .workspace > .section-tabs {gap: 0 12px}
+  .workspace > .section-tabs button {font-size: 12px}
+  .portfolio-toolbar .toolbar-dates {order: 1; flex-basis: 100%; max-width: 100%}
+  .toolbar-dates .date-control > span {min-width: 38px}
+  .toolbar-dates .date-control label {padding-inline: 5px}
+  .portfolio-toolbar .portfolio-tools {order: 2; gap: 5px; width: auto; margin: 0 auto 0 0}
+  .portfolio-toolbar .portfolio-tools button {flex: 1 1 auto; justify-content: center; padding-inline: 7px; font-size: 11px}
+  .workspace .risk-view-tabs {display: grid; width: 100%; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch}
+  .workspace .risk-view-tabs button {font-size: 11px; padding: 6px}
+  .workspace .prototype-note {flex-wrap: wrap}
+  .workspace .forecast-page-toolbar label {display: grid; grid-template-columns: 90px minmax(0,1fr); width: 100%}
+  .workspace .forecast-page-toolbar select {max-width: 100%; width: 100%}
+  .workspace .portfolio-chart-header {padding: 7px var(--pad)}
+  .workspace .portfolio-chart-header .chart-period {margin-left: 0; max-width: 100%}
+  .workspace .chart-period .example-settings-body {right: auto; left: 0; max-width: calc(100vw - 56px)}
+  .workspace .stress-grid, .workspace .benchmark-controls .optimizer-config-controls {grid-template-columns: minmax(0,1fr)}
+  .workspace .compare-view-switch .replay-shortcut {margin-left: 0}
+  .workspace .hedge-validation-controls label {flex: 1 0 135px}
+  .workspace .hedge-validation-controls button {width: 100%}
+  .workspace .stress-actions {justify-content: space-between; width: 100%}
+  .workspace .stress-rank {padding-block: 9px; gap: 4px}
+  .workspace .compare-view-switch .compare-detail-tabs {order: 0}
+  .workspace .compare-view-switch .compare-hindsight-link {width: auto}
+  .workspace .compare-toolbar label, .workspace .stat-controls label {display: grid; width: 100%; gap: 4px}
+  .workspace .stat-controls select, .workspace .compare-toolbar select {width: 100%}
+  .workspace .stat-controls .stat-tabs {margin-bottom: 4px}
+  .workspace .security-selection-summary {padding-left: 0}
+  .app-shell .drilldown-header, .app-shell .drilldown-body {padding: 10px}
+  .app-shell .security-analysis-tabs {width: 100%}
+  .app-shell .security-analysis-tabs button {flex: 1 1 auto}
+  .app-shell .security-overlay-controls > span {width: auto}
+  .app-shell .decomposition-frame {margin-inline: 7px}
+  .app-shell .security-chart-frame .decomposition-legend.has-betas {--legend-cols: 8px minmax(0,1fr) 49px 75px}
+  .workspace .guide-nav {position: static}
+  .workspace .guide-nav a {padding: 6px 4px; font-size: 12px}
+  .workspace .about-page-head {margin: 12px 0}
+  .workspace .guide-section :is(p,li,dd,details p) {line-height: 1.55}
+}
+@media (max-width: 510px) {
+  .app-shell {--pad: 10px}
+  .topbar .primary-navigation button {font-size: 11.5px; padding-inline: 3px}
+  .topbar .model-date {font-size: 10px; max-width: 55%}
+  .portfolio-toolbar .portfolio-switcher {min-width: 0; flex: 1}
+  .portfolio-toolbar .portfolio-switcher select {width: 100%; font-size: 12px}
+  .portfolio-toolbar .toolbar-value {font-size: 12.5px}
+  .portfolio-toolbar .portfolio-tools {width: 100%; flex-wrap: wrap}
+  .app-shell[data-section="Strategy Lab"] .portfolio-tools {display: grid; grid-template-columns: 1fr 1fr}
+  .workspace > .section-tabs {gap: 0; justify-content: space-between}
+  .workspace > .section-tabs button {padding-inline: 2px; font-size: 11px}
+  .workspace .optimizer-toolbar > div {width: 100%; display: grid; grid-template-columns: 1fr 1fr}
+  .workspace .optimizer-toolbar .optimizer-apply {grid-column: 1/-1}
+  .workspace .optimizer-toolbar button {font-size: 11px; padding: 6px 4px}
+  .workspace .benchmark-metrics {gap: 12px}
+  .workspace .benchmark-metrics strong {font-size: 19px}
+  .app-shell .security-title h2 {font-size: 19px}
+  .workspace .strategy-purpose-actions {flex-shrink: 1}
+  .workspace .portfolio-chart-header .chart-period {width: 100%}
+  .workspace .chart-period summary {justify-content: space-between}
+  .workspace .chart-period summary span {margin-left: auto}
+  .workspace .portfolio-chart-tabs {width: 100%}
+  .workspace .portfolio-chart-tabs > button {flex-grow: 1}
+  .workspace .holdings-toolbar {gap: 5px}
+  .toolbar-dates .date-control > span {display: none}
+  .toolbar-dates .date-control {justify-content: space-between}
+  .toolbar-dates .date-control label {flex: 1; justify-content: center}
+  .toolbar-dates .covariance-date-control > span {display: inline}
+  .toolbar-dates .date-control input {width: 100%; min-width: 0}
+}
+

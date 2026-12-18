@@ -1,4 +1,5 @@
 "use client";
+import {openMethodology} from "./methodology-link";
 import { compareReturnRisk } from "@/lib/optimizer-returns";
 
 export const relativeChangeLabel = (change: number | null) => {
@@ -28,6 +29,6 @@ export default function ReturnRiskComparison({ assumption, returns, current, pro
       </tbody></table>
       {(result.currentRatio===null||result.proposedRatio===null)&&<p className="lab-note">{label} is unavailable for zero forecast volatility.</p>}
       {(!applicable(current)||!applicable(proposed))&&<p className="lab-note">Diversification ratio requires long-only weights.</p>}</div>}
-    <footer><button type="button" onClick={onMethodology ?? (() => window.dispatchEvent(new CustomEvent("factorscope-open-about")))}>Methodology in About ↗</button></footer>
+    <footer><button type="button" onClick={onMethodology ?? (() => openMethodology("optimizer"))}>Methodology in About ↗</button></footer>
   </article>;
 }

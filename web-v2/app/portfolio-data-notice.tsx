@@ -1,3 +1,4 @@
+import MethodologyLink from "./methodology-link";
 import { coverageMessage, optimizerCoverage, type CoverageHolding } from "@/lib/optimizer-coverage";
 
 /** One page-level notice combines price availability and calculation coverage. */
@@ -9,6 +10,6 @@ export default function PortfolioDataNotice({holdings,missingPrices,riskTickers,
   return <div className="prototype-note prototype-warning" role="status" aria-label="Data coverage"><span>Partial coverage</span><p>
     {excluded.length>0&&coverageMessage(excluded)}
     {otherMissing.length>0&&` ${otherMissing.join(", ")}: price history unavailable. Price-based results exclude these positions.`}
-    {" "}<a href="#about-data" onClick={()=>window.dispatchEvent(new CustomEvent("factorscope-open-about",{detail:{section:"about-data"}}))}>Details in About</a>
+    {" "}<MethodologyLink section="data">Details in About</MethodologyLink>
   </p></div>;
 }

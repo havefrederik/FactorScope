@@ -1,4 +1,5 @@
 "use client";
+import MethodologyLink from "./methodology-link";
 import {useEffect,useMemo,useState} from 'react';
 import type {MarketPayload,PortfolioAnalytics} from '@/lib/analytics';
 import type {ExamplePortfolioResult} from '@/lib/example-portfolio';
@@ -32,7 +33,7 @@ export default function BenchmarkMonitor({active,payload,reference,history,portf
   const current=report.key===key?report:null,error=account.error??current?.error;
   return <section className="benchmark-workspace">
     <section className="panel benchmark-controls">
-      <header className="panel-title"><div><h2>Benchmarks</h2><span>{account.data?.dates[0]} — {account.data?.dates.at(-1)}</span></div><a href="#about-benchmark" onClick={()=>window.dispatchEvent(new CustomEvent('factorscope-open-about'))}>Methodology ↗</a></header>
+      <header className="panel-title"><div><h2>Benchmarks</h2><span>{account.data?.dates[0]} — {account.data?.dates.at(-1)}</span></div><MethodologyLink section="benchmark"/></header>
       <div className="optimizer-config-controls">
         <label>Portfolio or strategy<select aria-label="Benchmark portfolio or strategy" value={run?.id??''} onChange={e=>onSelect(e.target.value)}><option value="">{portfolioName} · portfolio history</option>{runs.slice().reverse().map(r=><option key={r.id} value={r.id}>{r.name} · {r.start} — {r.end}{r.portfolioName?` · ${r.portfolioName}`:''}</option>)}</select></label>
         <label>Benchmark<select aria-label="Monitoring benchmark" value={benchmark} onChange={e=>setBenchmark(validateBenchmark(e.target.value))}>{benchmarkChoices.map(b=><option key={b.id} value={b.id} disabled={!account.data?.holdings&&(b.id==='Current allocation'||b.id==='Equal weight')}>{b.label}</option>)}</select></label>

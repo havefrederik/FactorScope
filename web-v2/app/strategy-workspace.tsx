@@ -1,5 +1,6 @@
 "use client";
 
+import MethodologyLink from "./methodology-link";
 import { useMemo, useState, type ReactNode } from "react";
 import { buildAnalytics, buildFactorModel, type MarketPayload, type RiskTargetSnapshot, type StrategyBacktestAnalytics, type StrategyRebalanceFrequency } from "@/lib/analytics";
 
@@ -74,7 +75,7 @@ export default function StrategyWorkspace(props: StrategyWorkspaceProps & {
   const years = (Date.parse(strategy.endDate) - Date.parse(strategy.startDate)) / (365.25 * 86400000);
   const cagr = years > 0 && strategy.totalReturn > -1 ? (1 + strategy.totalReturn) ** (1 / years) - 1 : null;
   return <section className="lab-workspace">
-    <header className="panel strategy-purpose"><div><h2>Risk Targeting</h2><p>{strategy.covarianceModelLabel} · next 5 sessions · annualized limits</p><small>Weekly or monthly rebalancing · no shorts or leverage · separate from your Optimizer setup</small></div>{props.onHistoricalTest&&<div className="strategy-purpose-actions"><button onClick={props.onHistoricalTest}>Test optimizer rules through history →</button><a href="#about-risk-targeting" onClick={()=>window.dispatchEvent(new CustomEvent("factorscope-open-about"))}>Methodology ↗</a></div>}</header>
+    <header className="panel strategy-purpose"><div><h2>Risk Targeting</h2><p>{strategy.covarianceModelLabel} · next 5 sessions · annualized limits</p><small>Weekly or monthly · long-only · no leverage</small></div>{props.onHistoricalTest&&<div className="strategy-purpose-actions"><button onClick={props.onHistoricalTest}>Test optimizer rules →</button><MethodologyLink section="risk-targeting"/></div>}</header>
     <div className="lab-construction">
       <aside className="panel lab-settings">
         <header className="panel-title"><h3>Allocation constraints</h3><span>Preview updates immediately</span></header>

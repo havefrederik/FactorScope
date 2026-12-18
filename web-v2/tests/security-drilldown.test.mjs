@@ -33,7 +33,7 @@ test("security drill-down connects holdings to transparent security analytics", 
   assert.match(decompositionComponent, /const orderedComponents = visibleComponents/);
   assert.match(decompositionComponent, /Math\.abs\(a\.value\) - Math\.abs\(b\.value\)/);
   assert.match(decompositionComponent, /a\.component\.key === "idiosyncratic"/);
-  assert.match(decompositionComponent, /dateTickCount = security \? 5 : spanDays <= 90 \? 7/);
+  assert.match(decompositionComponent, /dateTickCount = Math\.min\(tickLimit, security \? 5 : spanDays <= 90 \? 7/);
   assert.match(decompositionComponent, /decomposition-date-axis/);
   assert.match(decompositionComponent, /96 \/ \(indexes\.length - 1\) \* \.9/);
   assert.match(decompositionComponent, /aria-pressed=\{displayMode==="stacked"\}/);

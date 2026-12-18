@@ -94,5 +94,5 @@ test("CM-IEWMA follows the published stock-universe specification", async () => 
   assert.match(page, /Risk & Correlation Forecast/);
   assert.match(page, /direct\?"CM-IEWMA":defaultRiskEstimator/);
   assert.match(page, /defaultRiskForecast\(payload,holdings,base.asOf/);
-  assert.match(page, /FORECAST AS OF/);
+  assert.match(page, /Forecast as of/);
 });

@@ -1,4 +1,5 @@
 "use client";
+import MethodologyLink from "./methodology-link";
 import {useEffect,useRef,useState} from 'react';
 import {benchmarkMonthlyCsv,type BenchmarkResult} from '@/lib/tracking-benchmark';
 
@@ -25,7 +26,7 @@ export default function BenchmarkComparison({benchmark:b,portfolio,name}:{benchm
       <div><span>Return difference</span><strong>{pp(b.activeReturn)}</strong></div>
       <div><span>Realized tracking error</span><strong>{pct(b.realizedMonthly)}</strong><small>21-session scale · selected period</small></div>
     </div>
-    <div className="benchmark-chart-controls" role="group" aria-label="Benchmark chart view"><button aria-pressed={!tracking} onClick={()=>{setView('performance');setHover(null);}}>Performance</button><button aria-pressed={tracking} onClick={()=>{setView('tracking');setHover(null);}}>Monthly tracking error</button><a href="#about-benchmark" onClick={()=>window.dispatchEvent(new CustomEvent('factorscope-open-about'))}>Methodology</a></div>
+    <div className="benchmark-chart-controls" role="group" aria-label="Benchmark chart view"><button aria-pressed={!tracking} onClick={()=>{setView('performance');setHover(null);}}>Performance</button><button aria-pressed={tracking} onClick={()=>{setView('tracking');setHover(null);}}>Monthly tracking error</button><MethodologyLink section="benchmark"/></div>
     <div className="benchmark-chart" tabIndex={0} role="group" aria-label={`${tracking?'Monthly tracking error':'Portfolio and benchmark cumulative returns'}. Use arrow keys to inspect dates.`} onKeyDown={e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();setHover(e.key==='Home'?0:e.key==='End'?dates.length-1:Math.max(0,Math.min(dates.length-1,selected+(e.key==='ArrowRight'?1:-1))));}}}>
       <div className="benchmark-legend" aria-live="polite"><span>{dates[selected]}</span>{labels.map((label,j)=><span key={label}><i style={{background:colors[j]}}/>{label} <b>{pct(lines[j][selected]??null)}</b></span>)}</div>
       {tracking&&b.monthly[selected]?.forecastNote&&<p className="benchmark-coverage">{b.monthly[selected].forecastNote}</p>}

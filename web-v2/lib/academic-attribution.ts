@@ -26,7 +26,7 @@ export function academicAttribution(payload:MarketPayload,a:Pick<PortfolioAnalyt
   const layer=(name:'Market'|'Style'|'Risk-free',indices:number[])=>({name,riskShare:indices.reduce((s,k)=>s+factors[k].riskShare,0),returnAttribution:indices.reduce((s,k)=>s+factors[k].returnAttribution,0)});
   const excessVariance=cov(excess,excess);
   return {model:{factors,layers:[layer('Market',[0]),layer('Style',[1,2,3,4,5]),layer('Risk-free',[6]),{name:'Idiosyncratic',riskShare:share(residual),returnAttribution:total*idiosyncraticReturn}],rSquared:excessVariance>1e-20?Math.max(0,Math.min(1,1-cov(residual,residual)/excessVariance)):0,systematicReturn,idiosyncraticReturn,systematicAttribution:total*systematicReturn,idiosyncraticAttribution:total*idiosyncraticReturn,reconciliationDifference:total*(a.totalReturn-systematicReturn-idiosyncraticReturn),diagnostics:{specification:'Published daily Fama–French 5 + momentum. Joint excess-return regression with an intercept over the displayed period. Risk-free return is a separate contribution. This is a descriptive historical fit; the intercept remains in the idiosyncratic contribution.',correlations}},
-   decomposition:{model:'Published FF5 + momentum',dates:a.dates.slice(1),observed:a.curve.slice(1).map(v=>v-1),systematic,factors:names.map((name,k)=>({name,group:groups[k],values:contributions[k]})),market:contributions[0],style,sector:a.dailyReturns.map(()=>0),idiosyncratic:idio}};
+   decomposition:{model:'Published FF5 + momentum',dates:a.dates.slice(1),observed:a.curve.slice(1).map(v=>v-1),systematic,factors:names.map((name,k)=>({name,group:groups[k],values:contributions[k],periodBeta:betas[k]})),market:contributions[0],style,sector:a.dailyReturns.map(()=>0),idiosyncratic:idio}};
  }catch{return null;}
 }
 

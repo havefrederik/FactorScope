@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
-import ts from "typescript";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { renderModule } from "./render-with-methodology.mjs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { buildRiskTargetSnapshot } from "../lib/analytics.ts";
@@ -10,9 +10,7 @@ test("allocation preview changes retain the applied backtest and expose unapplie
   const directory = await mkdtemp(new URL("../.strategy-render-", import.meta.url));
   try {
     const source = (await readFile(new URL("../app/strategy-workspace.tsx", import.meta.url), "utf8")).replace('from "@/lib/analytics"', 'from "../lib/analytics.ts"');
-    const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-    await writeFile(`${directory}/workspace.mjs`, compiled);
-    const { default: Workspace } = await import(`${directory}/workspace.mjs`);
+    const { default: Workspace } = await renderModule(directory, "workspace", source);
     const strategy = { totalReturn: .21, startDate: "2024-01-01", endDate: "2025-01-01", sharpeRatio: 1.2, staticSharpeRatio: .8, benchmarkSharpeRatio: .9, annualVolatility: .1, beta: .7, maxDrawdown: -.08, rebalances: [], totalTurnover: .3, transactionCosts: 30, assumptions: { transactionCostBps: 10 } };
     const baseSnapshot = { asOf: "2025-01-01", effective: "Next trading session", currentVolatility: .2, currentBeta: 1.1, estimatedVolatility: .15, beta: .8, currentCashWeight: .4, cashWeight: .5, turnover: .1, bindingConstraints: ["Risk ceiling"], solverStatus: "Solved", weights: [{ ticker: "ABC", currentWeight: .6, targetWeight: .5, change: -.1, riskBudget: 1, riskContribution: 1 }] };
     const applied = { frequency: "Monthly", targetVolatility: .15, targetBeta: .9, maxPosition: .05 };

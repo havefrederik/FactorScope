@@ -74,7 +74,7 @@ export function securityPortfolioDecomposition(
     let running = 0;
     return sourceRows.map((row, i) => row < 0 ? 0 : (running += (values[row] - (row > 0 ? values[row - 1] : 0)) * scales[i]));
   };
-  const factors = source.factors.map(factor => ({ ...factor, values: relink(factor.values) }));
+  const factors = source.factors.map(({name, group, values}) => ({ name, group, values: relink(values) }));
   const systematic = history.dates.map((_, i) => factors.reduce((sum, factor) => sum + factor.values[i], 0));
   const idiosyncratic = relink(source.idiosyncratic);
   const observed = history.contribution as number[];

@@ -177,7 +177,7 @@ export type SecurityDecomposition = {
   dates: string[];
   observed: number[];
   systematic: number[];
-  factors: { name: string; group: FactorAnalytics["group"]; values: number[] }[];
+  factors: { name: string; group: FactorAnalytics["group"]; values: number[]; periodBeta?: number }[];
   market: number[];
   style: number[];
   sector: number[];

@@ -63,7 +63,7 @@ test('unavailable closing values and nonpositive capital never become weights',(
 // Daily factor returns: 2%, 3%, -1%, 4%. Buy-and-hold wealth links these to
 // .02, .053, .031, .075; held contribution must instead use actual positions.
 const security={dates,curve:[1,1.1,2.2,1.1,1.21],decomposition:{
-  dates:dates.slice(1), factors:[{name:'Market',group:'Core',values:[.02,.053,.031,.075]}],
+  dates:dates.slice(1), factors:[{name:'Market',group:'Core',periodBeta:.8,values:[.02,.053,.031,.075]}],
   observed:[.1,1.2,.1,.21],systematic:[.02,.053,.031,.075],
   idiosyncratic:[.08,1.147,.069,.135],market:[.02,.053,.031,.075],
   style:[0,0,0,0],sector:[0,0,0,0],
@@ -74,6 +74,7 @@ test('portfolio decomposition uses the position earning the daily return, includ
   held.beginningExposure.forEach((v,i)=>near(v,[0,.1,0,0,.55][i]));
   const before=structuredClone(security);
   const result=securityPortfolioDecomposition(security,held);
+  assert.equal(result.factors[0].periodBeta, undefined);
   assert.deepEqual(result.dates,dates);
   result.systematic.forEach((v,i)=>near(v,[0,.002,.002,.002,.024][i]));
   result.observed.forEach((v,i)=>{

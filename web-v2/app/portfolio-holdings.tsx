@@ -51,8 +51,10 @@ export default function PortfolioHoldings({positions,total,history,allocation,gr
       {history&&<input className="archive-date-slider" type="range" min="0" max={history.dates.length-1} value={dateIndex} onChange={event=>history.onSelectDate(history.dates[Number(event.target.value)])} aria-label="Portfolio history date" aria-valuetext={history.selectedDate}/>}
       <div className="archive-date-summary"><span>Portfolio value <b>{money(total)}</b></span><span>Cash <b>{weight(cash/total)}</b></span>{allocation&&<span>Last allocation <b>{allocation.date}</b></span>}</div>
     </div>
-    <div className="holdings-grouping" aria-label="Group portfolio holdings">{(groupingOptions??["Stocks","Sectors",...(stocks.some(p=>p.value<0)?["Long / short" as const]:[])]).map(mode=><button key={mode} aria-pressed={grouping===mode} className={grouping===mode?"active":""} onClick={()=>chooseGrouping(mode)}>{mode}</button>)}</div>
+    <div className="holdings-toolbar">
+    <div className="holdings-grouping" role="group" aria-label="Group portfolio holdings">{(groupingOptions??["Stocks","Sectors",...(stocks.some(p=>p.value<0)?["Long / short" as const]:[])]).map(mode=><button key={mode} aria-pressed={grouping===mode} className={grouping===mode?"active":""} onClick={()=>chooseGrouping(mode)}>{mode}</button>)}</div>
     <div className="holdings-basis"><label>Weights<select aria-label="Holdings weight basis" value={basis} onChange={e=>setBasis(e.target.value as "AUM"|"Gross")}><option value="AUM">% AUM</option><option value="Gross">% Gross</option></select></label></div>
+    </div>
     <div className={`archive-table-scroll ${grouping!=="Stocks"?"sector-holdings":""}`}>
       <table aria-describedby={helpId}>
         <thead><tr><th scope="col">{grouping==="Stocks"?"Security":grouping==="Sectors"?"Sector":"Side"}</th><th scope="col">Value</th><th scope="col" title={basis==="AUM"?"Position value divided by portfolio value":"Signed position value divided by gross stock exposure"}>Weight · {basis}</th>{allocation&&<th scope="col" title={`Recorded allocation weight from ${allocation.date}`}>Allocation weight</th>}</tr></thead>

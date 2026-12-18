@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
-import ts from "typescript";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { renderModule } from "./render-with-methodology.mjs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -10,8 +10,7 @@ test("objective summary reports the diversification ratio and expected Sharpe on
   try {
     const source = (await readFile(new URL("../app/return-risk-comparison.tsx", import.meta.url), "utf8"))
       .replace('from "@/lib/optimizer-returns"', 'from "../lib/optimizer-returns.ts"');
-    await writeFile(`${directory}/summary.mjs`, ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX } }).outputText);
-    const { default: Summary } = await import(`${directory}/summary.mjs`);
+    const { default: Summary } = await renderModule(directory, "summary", source);
     const props = { returns: [1,1], current: [.5,.5], proposed: [.8,.2], currentVol: .355, proposedVol: .261, asOf: "2026-09-30" };
     const render = patch => renderToStaticMarkup(React.createElement(Summary, {...props, ...patch}));
     const html = render({assumption:"Proportional to total volatility",returns:[.4,.4]});

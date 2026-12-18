@@ -16,7 +16,8 @@ const a={dates,curve,dailyReturns:r,annualVolatility:.2,totalReturn:curve.at(-1)
 const near=(a,b,tol=1e-10)=>assert.ok(Math.abs(a-b)<tol,`${a} differs from ${b}`);
 test('published attribution recovers joint betas and separates RF from intercept at every date',()=>{
  const model=buildFactorModel(payload,a,1000),d=buildPortfolioDecomposition(payload,a);assert.ok(model&&d);
- beta.forEach((b,k)=>near(model.factors[k].exposure,b));near(model.factors[6].exposure,1);
+ beta.forEach((b,k)=>{near(model.factors[k].exposure,b);near(d.factors[k].periodBeta,b);});
+ assert.equal(d.factors[6].periodBeta,undefined);near(model.factors[6].exposure,1);
  let alpha=0,rf=0;
  dates.slice(1).forEach((_,t)=>{alpha+=curve[t]*.0004;rf+=curve[t]*rows[t+1].rf;near(d.idiosyncratic[t],alpha);near(d.factors[6].values[t],rf);near(d.factors.reduce((s,f)=>s+f.values[t],0)+d.idiosyncratic[t],d.observed[t]);});
  near(model.layers.reduce((s,f)=>s+f.riskShare,0),1);near(model.reconciliationDifference,0);near(model.rSquared,1);

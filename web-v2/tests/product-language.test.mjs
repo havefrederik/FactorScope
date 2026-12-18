@@ -9,7 +9,7 @@ test("uses neutral portfolio language and one shared performance chart", async (
   assert.doesNotMatch(page, /\bSpecific\b/);
   assert.match(page, /Portfolio positions/);
   assert.match(page, /Idiosyncratic/);
-  assert.match(page, /CUMULATIVE RETURN/);
+  assert.match(page, /Cumulative return/);
   assert.match(page, /Factor benchmark \(fitted\)/);
   assert.match(page, /S&P 500 \(market reference\)/);
   assert.match(page, /Current portfolio/);

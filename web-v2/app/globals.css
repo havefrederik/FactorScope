@@ -1286,3 +1286,23 @@ button.proposal-link:hover{color:var(--text);border-color:currentColor}
   .trade-table-scroll th,.trade-table-scroll td{padding:8px 10px}
   #constraint-audit{scroll-margin-top:12px}
 }
+
+/* Keep allocation and signed risk visible together, including on narrow screens. */
+.position-forecast-scroll{overflow-x:auto}
+.position-forecast .position-head,.position-forecast .position-row{min-width:860px;grid-template-columns:26px minmax(185px,1.8fr) 1fr .65fr .85fr .5fr 1fr 1fr;font-variant-numeric:tabular-nums}
+.position-forecast .position-head span:nth-child(n+5),.position-forecast .position-row>span:nth-child(n+5),.position-forecast .position-row>strong:last-child{display:block}
+.position-forecast .position-row>.riskbar{display:flex}
+.position-forecast .riskbar i.negative{background:#e58687}
+.position-forecast .position-row>div>small{color:#d2b88b}
+.security-missing{max-width:680px;margin:18px auto;padding:0 20px 20px}
+.security-missing p{font-size:13px;color:var(--muted);line-height:1.55;margin:18px 0}
+.security-missing .method-link{margin-top:14px}
+.security-workspace .security-selector-panel{grid-template-columns:minmax(0,320px) minmax(0,1fr);padding:16px;gap:16px}
+.security-workspace .security-selection-summary{grid-column:auto;border-top:0;padding-top:0}
+.security-workspace .security-selector-panel select{width:100%;min-width:0}
+.example-portfolio .example-metrics .sample-selection{color:#b4b5ad;letter-spacing:0;text-transform:none;white-space:normal}
+.risk-summary-comparison .risk-summary-table table{min-width:525px;font-variant-numeric:tabular-nums}
+.risk-summary-comparison .risk-summary-table th:first-child{width:30%}
+.risk-summary-comparison .risk-summary-table th:last-child{width:26%}
+.risk-summary-comparison .risk-summary-table td:last-child{overflow-wrap:normal;text-wrap:balance}
+@media(max-width:700px){.security-workspace .security-selector-panel{grid-template-columns:minmax(0,1fr)}}

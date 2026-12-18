@@ -360,7 +360,7 @@ export function buildAnalytics(payload: MarketPayload, holdings: AnalyticsHoldin
     const positionReturn = priceRows[i].at(-1)! / priceRows[i][0] - 1;
     const assetBeta = covariance(assetReturns[i], benchmarkReturns) / Math.max(variance(benchmarkReturns), 1e-12);
     const riskShare = portfolioVariance > 0 ? weights[i] * sigmaW[i] / portfolioVariance : 0;
-    return { ticker: holding.ticker, weight: weights[i], return: positionReturn, volatility: Math.sqrt(variance(assetReturns[i]) * 252), beta: assetBeta, riskShare, annualRisk: total * annualVolatility * riskShare, pnl: holding.value * positionReturn };
+    return { ticker: holding.ticker, weight: weights[i], return: positionReturn, volatility: Math.sqrt(variance(assetReturns[i]) * 252), beta: assetBeta, riskShare, annualRisk: total * Math.sqrt(Math.max(0, portfolioVariance) * 252) * riskShare, pnl: holding.value * positionReturn };
   }).sort((a, b) => b.riskShare - a.riskShare);
 
   const totalReturn = curve.at(-1)! - 1;

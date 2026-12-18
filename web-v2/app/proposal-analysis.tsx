@@ -1,6 +1,6 @@
 "use client";
 import {useState} from "react";
-import {auditTolerance, type constraintDetails,type tradeEffects} from "@/lib/proposal-analysis";
+import {auditTolerance,isStockTrade,weightChangeLabel, type constraintDetails,type tradeEffects} from "@/lib/proposal-analysis";
 
 type Details=ReturnType<typeof constraintDetails>;
 type Effects=ReturnType<typeof tradeEffects>;
@@ -19,7 +19,7 @@ export default function ProposalAnalysis({audit,effects,forecastReturns,beforeVo
   const [expanded,setExpanded]=useState(false);
   const hits=audit.filter(r=>r.status==="At min"||r.status==="At max");
   const fixed=audit.filter(r=>r.status==="Fixed");
-  const trades=effects.filter(t=>Math.abs(t.change)>auditTolerance);
+  const trades=effects.filter(t=>isStockTrade(t.change));
   const numerator=effects.some(t=>t.numerator!==null);
   const displayRatio=(value:number|null)=>value===null?"—":value.toFixed(3);
   const allowBefore=forecastReturns||effects.every(t=>t.before>=-auditTolerance);
@@ -50,11 +50,11 @@ export default function ProposalAnalysis({audit,effects,forecastReturns,beforeVo
         {numerator&&<th>{forecastReturns?"Excess return Δ":"Weighted stock volatility Δ"}</th>}<th>Portfolio volatility Δ</th>
       </tr></thead>
       <tbody>{trades.slice(0,expanded?trades.length:5).map(t=><tr key={t.ticker}>
-        <th scope="row">{t.ticker}</th><td>{pct(t.before)}</td><td>{pct(t.after)}</td><td>{change(t.change)}</td>
+        <th scope="row">{t.ticker}</th><td>{pct(t.before)}</td><td>{pct(t.after)}</td><td>{weightChangeLabel(t.change)}</td>
         {numerator&&<td>{change(t.numerator??0)}</td>}<td className={t.volatility<0?"risk-down":"risk-up"}>{change(t.volatility)}</td>
       </tr>)}</tbody>
     </table></div>
     {trades.length>5&&<button type="button" className="proposal-link trade-expand" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Show top 5":"Show all "+trades.length+" trades"}</button>}</>
-    :<p className="lab-note">No trades above the solver tolerance.</p>}
+    :<p className="lab-note">No stock trades.</p>}
   </article>;
 }

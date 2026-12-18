@@ -45,6 +45,7 @@ export default function GroupReturnsChart({dates,groups,measure,selectedGroup,on
     const padding=(high-low)*.07;
     return {min:low-padding,max:high+padding};
   },[series]);
+  const idleLabel=groups.find(g=>g.name===selectedGroup)?.partial?"No covered holdings":"No holdings";
   const idle=useMemo(()=>idleIntervals(groups.find(group=>group.name===selectedGroup)),[groups,selectedGroup]);
   const x=(i:number)=>left+i/Math.max(1,dates.length-1)*(width-left-right),y=(value:number)=>top+(max-value)/(max-min)*(height-top-bottom);
   const ticks=Array.from({length:5},(_,i)=>min+(max-min)*i/4);
@@ -73,21 +74,26 @@ export default function GroupReturnsChart({dates,groups,measure,selectedGroup,on
         {groups.map(g=>g.name).sort().map(name=><option key={name}>{name}</option>)}
       </select>
     </label>}
-    {onSelectGroup&&groups.length<=12&&<div className="group-return-legend" aria-label="Select a return group">{groups.map(group=><button key={group.name} aria-pressed={selectedGroup===group.name} className={selectedGroup===group.name?"active":""} onClick={()=>onSelectGroup(selectedGroup===group.name?null:group.name)}><svg width="25" height="10" viewBox="0 0 25 10" aria-hidden="true"><line x1="0" x2="25" y1="5" y2="5" stroke={groupStyle(group.name).color} strokeWidth="1.5"/></svg>{group.name}</button>)}{selectedGroup&&<button onClick={()=>onSelectGroup(null)}>Show all</button>}</div>}
+    {onSelectGroup&&groups.length<=12&&<div className="group-return-legend" aria-label="Select a return group">{groups.map(group=><button key={group.name} aria-pressed={selectedGroup===group.name} className={selectedGroup===group.name?"active":""} onClick={()=>onSelectGroup(selectedGroup===group.name?null:group.name)}><svg width="25" height="10" viewBox="0 0 25 10" aria-hidden="true"><line x1="0" x2="25" y1="5" y2="5" stroke={groupStyle(group.name).color} strokeWidth="1.5"/></svg>{group.name}{group.partial?" · partial":""}</button>)}{selectedGroup&&<button onClick={()=>onSelectGroup(null)}>Show all</button>}</div>}
+    {series.filter(g=>g.incomplete&&(!selectedGroup||g.name===selectedGroup)).map(g=>
+      <p className="group-return-caption" role="status" key={g.name}>
+        {g.partial
+          ? g.name+" excludes "+Object.keys(g.missing).join(", ")+" for the selected period. First missing return on "+Object.values(g.missing).sort()[0]+"."
+          : g.name+" · Return unavailable from "+Object.values(g.missing).sort()[0]+(g.tickers.length>1?" · "+Object.keys(g.missing).join(", "):"")}
+      </p>)}
     <div className="group-return-chart">
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={measure==="contribution"?"Cumulative contributions to portfolio return in percentage points":`Cumulative return on ${selectedGroup} holdings in percent`} onPointerMove={event=>setHover(indexAt(event))} onPointerLeave={()=>setHover(null)} onClick={event=>onSelectDate(dates[indexAt(event)])}>
         {ticks.map(tick=><g key={tick}><line className="group-gridline" x1={left} x2={width-right} y1={y(tick)} y2={y(tick)}/><text x={left-8} y={y(tick)+4} textAnchor="end">{Number((tick*100).toFixed(max-min<.05?2:0))}{unit}</text></g>)}
         <line className="group-zero" x1={left} x2={width-right} y1={y(0)} y2={y(0)}/>
         {dateTicks.map(i=><g key={i}><line className="group-gridline" x1={x(i)} x2={x(i)} y1={top} y2={height-bottom}/><text x={x(i)} y={height-8} textAnchor={i===0?"start":i===dates.length-1?"end":"middle"}>{new Date(`${dates[i]}T00:00:00Z`).toLocaleDateString("en-US",{month:"short",year:"2-digit",timeZone:"UTC"})}</text></g>)}
-        {idle.map(({start,end})=><g key={start} className="group-idle-band"><title>{`${selectedGroup} · No holdings during sessions ${dates[start+1]} through ${dates[end]}`}</title><rect x={x(start)} y={top} width={x(end)-x(start)} height={height-bottom-top}/>{x(end)-x(start)>85&&<text x={(x(start)+x(end))/2} y={top+15} textAnchor="middle">No holdings</text>}</g>)}
+        {idle.map(({start,end})=><g key={start} className="group-idle-band"><title>{`${selectedGroup} · ${idleLabel} during sessions ${dates[start+1]} through ${dates[end]}`}</title><rect x={x(start)} y={top} width={x(end)-x(start)} height={height-bottom-top}/>{x(end)-x(start)>idleLabel.length*7&&<text x={(x(start)+x(end))/2} y={top+15} textAnchor="middle">{idleLabel}</text>}</g>)}
         {series.map(group=><polyline key={group.name} points={indexes.filter(j=>group.points[j]!=null).map(j=>`${x(j)},${y(group.points[j]!)}`).join(" ")} fill="none" stroke={groupStyle(group.name).color} strokeWidth={selectedGroup===group.name?1.75:1.25} opacity={!selectedGroup||selectedGroup===group.name?1:.18} vectorEffect="non-scaling-stroke"><title>{`${group.name} · ${group.points.at(-1)==null?"Incomplete prices":format(group.points.at(-1)!)}`}</title></polyline>)}
-        {labels.map(({group,value,top:labelY})=><g key={group.name}><line x1={width-right} x2={width-right+9} y1={y(value)} y2={labelY} stroke={groupStyle(group.name).color} vectorEffect="non-scaling-stroke"/><text className="group-end-label" x={width-right+12} y={labelY-3} style={{fill:groupStyle(group.name).color}}><tspan className="group-end-name" x={width-right+12}>{groupStyle(group.name).label}</tspan><tspan x={width-right+12} dy="13">{format(value)}</tspan></text></g>)}
+        {labels.map(({group,value,top:labelY})=><g key={group.name}><line x1={width-right} x2={width-right+9} y1={y(value)} y2={labelY} stroke={groupStyle(group.name).color} vectorEffect="non-scaling-stroke"/><text className="group-end-label" x={width-right+12} y={labelY-3} style={{fill:groupStyle(group.name).color}}><tspan className="group-end-name" x={width-right+12}>{groupStyle(group.name).label}{group.partial?" · partial":""}</tspan><tspan x={width-right+12} dy="13">{format(value)}</tspan></text></g>)}
         <line className="group-date-guide" x1={x(inspectIndex)} x2={x(inspectIndex)} y1={top} y2={height-bottom}/>
         {readout.map(group=>group.points[inspectIndex]!=null&&<circle key={group.name} cx={x(inspectIndex)} cy={y(group.points[inspectIndex]!)} r="3" fill={groupStyle(group.name).color}/>)}
       </svg>
-      {hover!==null&&<div className="group-return-tooltip"><strong>{dates[inspectIndex]}{!selectedGroup&&series.length>3?" · Top 3 by magnitude":""}</strong>{readout.map(group=><span key={group.name}><i style={{background:groupStyle(group.name).color}}/>{group.name}<b>{group.points[inspectIndex]==null?"Unavailable":<>{format(group.points[inspectIndex]!)}{!group.held[inspectIndex]&&<small>No holdings</small>}</>}</b></span>)}</div>}
+      {hover!==null&&<div className="group-return-tooltip"><strong>{dates[inspectIndex]}{!selectedGroup&&series.length>3?" · Top 3 by magnitude":""}</strong>{readout.map(group=><span key={group.name}><i style={{background:groupStyle(group.name).color}}/>{group.name}{group.partial?" · partial":""}<b>{group.points[inspectIndex]==null?"Unavailable":<>{format(group.points[inspectIndex]!)}{!group.held[inspectIndex]&&<small>{group.partial?"No covered holdings":"No holdings"}</small>}</>}</b></span>)}</div>}
     </div>
     <p className="group-return-caption">{caption}</p>
-    {groups.some(group=>group.incomplete)&&<p className="group-return-caption">Some group paths stop where allocated securities lack aligned prices.</p>}
   </div>;
 }

@@ -5,7 +5,7 @@ export function riskConcentration(tickers: string[], weights: number[], covarian
   const squared = actualWeights.reduce((sum, w) => sum + w * w, 0);
   const marginal = covariance.map(row => row.reduce((sum, c, j) => sum + c * weights[j], 0));
   const variance = weights.reduce((sum, w, i) => sum + w * marginal[i], 0);
-  const positions = tickers.map((ticker, i) => ({ ticker, weight: weights[i], grossWeight: gross > 0 ? Math.abs(weights[i]) / gross : 0, riskShare: variance > 1e-16 ? weights[i] * marginal[i] / variance : null })).filter(p => Math.abs(p.weight) > 1e-10);
+  const positions = tickers.map((ticker, i) => ({ ticker, weight: weights[i], grossWeight: gross > 0 ? Math.abs(weights[i]) / gross : 0, riskShare: variance > 1e-16 ? weights[i] * marginal[i] / variance : null })).filter(p => p.weight !== 0);
   const ranked = [...positions].sort((a, b) => (b.riskShare ?? 0) - (a.riskShare ?? 0));
   return {
     effectivePositions: squared > 0 ? gross * gross / squared : 0,

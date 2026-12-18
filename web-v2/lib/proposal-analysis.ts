@@ -2,6 +2,28 @@ import type {OptimizerAudit} from "./portfolio-optimizer.ts";
 
 // Use the same tolerance as the solver's post-solve checks.
 export const auditTolerance=2e-6;
+// Classify final, full-precision weights, never the rounded display percentages.
+export const isStockTrade=(change:number)=>Math.abs(change)>1e-12;
+export const weightChangeLabel=(change:number)=>{
+  if(!isStockTrade(change))return "0.00 pp";
+  const sign=change<0?"−":"+";
+  const points=Math.abs(change)*100;
+  return sign+(points<.005?points.toPrecision(2):points.toFixed(2))+" pp";
+};
+
+export function proposedTradesCsv(date:string,tickers:string[],current:number[],proposed:number[],capital:number,excluded:{ticker:string;value:number}[]){
+  const fixed=excluded.filter(h=>h.value!==0),value=fixed.reduce((s,h)=>s+h.value,0);
+  const names=fixed.map(h=>h.ticker).join(";");
+  const cash=(weights:number[])=>1-value/capital-weights.reduce((sum,w)=>sum+w,0);
+  const row=(ticker:string,before:number,after:number,kind:string)=>
+    [date,ticker,before,after,after-before,(after-before)*capital,names,value,kind].join(",");
+  return [
+    "as_of,ticker,current_weight,proposed_weight,change_weight,trade_usd,excluded_tickers,excluded_net_value_usd,row_type",
+    ...tickers.map((ticker,i)=>row(ticker,current[i],proposed[i],isStockTrade(proposed[i]-current[i])?"trade":"unchanged")),
+    ...fixed.map(h=>row(h.ticker,h.value/capital,h.value/capital,"fixed")),
+    row("CASH",cash(current),cash(proposed),"cash"),
+  ].join("\n");
+}
 type AuditStatus="Fixed"|"At min"|"At max"|"Within limits"|"Failed";
 export function constraintStatus(row:OptimizerAudit):AuditStatus{
   if(!row.passed)return "Failed";

@@ -81,8 +81,8 @@ export function researchPortfolio(account:ResearchAccount, payload:MarketPayload
       const before=prices[j].get(previous.date), after=prices[j].get(date);
       return before && after ? w*previous.nav*after/before : NaN;
     }) : undefined;
-    if(previous) totalCosts+=cost;
-    days.push({date,nav,values,returnValues,cash:cashWeight*nav,rebalance:rebalances.length-1});
+    if(previous)totalCosts+=cost;
+    days.push({date,nav,values,returnValues,noRebalance:!executed,cash:cashWeight*nav,rebalance:rebalances.length-1});
   }
   if(days.length<2 || days.some(d=>!(benchmark.get(d.date)!>0))) return null;
   const dates=days.map(d=>d.date), curve=days.map(d=>d.nav/days[0].nav);

@@ -137,3 +137,58 @@ test("A later market file cannot move a portfolio date past its holdings",async(
   assert.ok(page.includes("analysisEnd=overviewSnapshot?.date??requestedEnd"));
   assert.ok(page.includes("availableEndDate = overviewData?.days.at(-1)?.date"));
 });
+
+import {isStockTrade,proposedTradesCsv,weightChangeLabel} from '../lib/proposal-analysis.ts';
+
+test("a capped proposal removes solver residue and rechecks locks, bounds, turnover and exposure",()=>{
+  const input={...base,covariance:[[.04,0,0],[0,.16,0],[0,0,.4]],current:[.5,.5,0],
+    positionCap:1,turnoverCap:.1,objective:"Maximum Sharpe",expectedReturns:[.2,.3,.001],
+    exposures:[{name:"Market",values:[1,1,1],min:1,max:1}]};
+  const solved=optimizePortfolio(input);
+  assert.equal(solved.status,"Solved");
+  assert.equal(solved.weights[2],0);
+  near(sum(solved.weights),1);
+  assert.equal(solved.weights.filter((w,i)=>isStockTrade(w-input.current[i])).length,2);
+  assert.ok(solved.audit.every(r=>r.passed));
+  near(solved.turnover,sum(solved.weights.map((w,i)=>Math.abs(w-input.current[i]))));
+  assert.ok(solved.turnover<=input.turnoverCap+auditTolerance);
+  const locked=optimizePortfolio({...input,current:[.5,.4999995,.0000005],locked:[2]});
+  assert.equal(locked.weights[2],.0000005);
+  const fixed=optimizePortfolio({...input,positionBounds:[{min:null,max:null},{min:null,max:null},{min:1e-6,max:1e-6}]});
+  assert.equal(fixed.status,'Solved');
+  assert.equal(fixed.weights[2],1e-6);
+  assert.ok(fixed.audit.every(r=>r.passed));
+});
+
+test("a real $75 trade on $3.125m survives rounding and is counted in the proposal and export",async()=>{
+  const capital=3125000,change=75/capital,after=[current[0]-change,current[1]+change];
+  const effects=tradeEffects(names,current,after,covariance,null);
+  const html=await renderComponent("proposal-analysis",{audit:[],effects,forecastReturns:false,costBps:5,capital,turnover:2*change,partial:false,beforeVol:.2,afterVol:.2});
+  assert.ok(html.includes('+0.0024 pp')&&html.includes('−0.0024 pp'));
+  assert.equal(weightChangeLabel(0),'0.00 pp');
+  const csv=proposedTradesCsv('2026-10-30',[...names,'C'],[...current,0],[...after,0],capital,[{ticker:'D',value:-200}]);
+  const rows=csv.split('\n').slice(1).map(l=>l.split(','));
+  assert.deepEqual(rows.map(r=>r.at(-1)),['trade','trade','unchanged','fixed','cash']);
+  assert.equal(rows.filter(r=>r.at(-1)==='trade').length,effects.filter(e=>isStockTrade(e.change)).length);
+  assert.ok(Math.abs(+rows[1][5]-75)<1e-6);
+  near(sum(rows.map(r=>+r[2])),1);
+  near(sum(rows.map(r=>+r[3])),1);
+});
+
+test("the risk comparison reports signed deltas, units, unchanged values and missing metadata",async()=>{
+  const forecast={asOf:"2026-10-30",tickers:names,covarianceMatrix:covariance,marketBetas:[1,1.2],forecastSessions:5,
+    riskBreakdown:{common:[[.01,.01],[.01,.01]],residual:[[.03,0],[0,.15]]}};
+  const props={forecast,capital:100,weights:{A:.9},alternative:{A:.9,B:-.3},excludedHoldings:[{ticker:"OUT",value:10}]};
+  const html=await renderComponent("compact-risk-summary",props);
+  const rows=html.match(/<tbody>(.*?)<\/tbody>/)[1].split('</tr>').filter(Boolean);
+  assert.equal(rows.length,10);
+  assert.ok(rows.every(r=>!r.endsWith('<td>—</td>')));
+  assert.match(html,/\+30.00 pp \/ −30.00 pp/);
+  assert.match(html,/0.00 pp \/ −30.00 pp/);
+  assert.match(html,/0.00 \/ −0.36/);
+  assert.match(html,/\+2.31 pp/);
+  assert.match(html,/\+1 \/ \+/);
+  const noSplit=await renderComponent("compact-risk-summary",{...props,forecast:{...forecast,marketBetas:undefined,riskBreakdown:undefined}});
+  assert.match(noSplit,/— \/ —<\/td><td>— \/ —<\/td><td>— \/ —/);
+  assert.doesNotMatch(noSplit,/NaN|Infinity|−0\.00 pp/);
+});

@@ -27,7 +27,7 @@ export default function PortfolioHoldings({positions,total,history,allocation,gr
   const [basis,setBasis]=useState<"AUM"|"Gross">("AUM");
   const [localGrouping,setLocalGrouping]=useState<PortfolioGrouping>("Stocks");
   const grouping=controlledGrouping??localGrouping;
-  const stocks=positions.filter(position=>position.ticker!=="CASH");
+  const stocks=positions.filter(position=>position.ticker!=="CASH"&&position.value!==0);
   const gross=stocks.reduce((s,p)=>s+Math.abs(p.value),0);
   const denominator=basis==="AUM"?total:gross;
   const targetGross=stocks.reduce((s,p)=>s+Math.abs(allocation?.weights[p.ticker]??0),0);

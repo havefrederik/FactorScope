@@ -121,23 +121,55 @@ export function optimizePortfolio(input:OptimizerInput):OptimizerResult{
   const initial=vector();input.current.forEach((v,i)=>{initial[i]=v;initial[grossIndex+i]=Math.abs(v);});if(sharpe)initial[scaleIndex]=1;
   const solved=quadraticProgram(p,q,a,lo,hi,initial);
   if(!solved||solved.iteration>=12000)return {...empty("Not solved","The numerical solver did not reach its accuracy requirements. This does not establish that the limits conflict. No proposal has been applied."),iterations:solved?.iteration??0,primalResidual:solved?.primalResidual??Infinity,dualResidual:solved?.dualResidual??Infinity};
-  const t=sharpe?solved.x[scaleIndex]:1,weights=solved.x.slice(0,n).map(v=>v/t);
-  if(!weights.every(Number.isFinite)||!(t>0))return empty("Not solved","Numerical failure; no proposal has been applied.");
-  const audit:OptimizerAudit[]=[];
-  function check(name:string,current:number,proposed:number,min:number|null,max:number|null){audit.push({name,current,proposed,min,max,passed:(min===null||proposed>=min-auditTolerance)&&(max===null||proposed<=max+auditTolerance)});}
-  const gross=sum(weights.map(Math.abs)),turnover=sum(weights.map((v,i)=>Math.abs(v-input.current[i])));
-  check("Net exposure",sum(input.current),sum(weights),netMin,netMax);
-  check("Gross exposure",sum(input.current.map(Math.abs)),gross,null,input.gross);
-  check("Largest absolute position",norm(input.current),norm(weights),null,input.positionCap);
-  if(input.longOnly)check("Smallest stock weight",Math.min(...input.current),Math.min(...weights),0,null);
-  if(input.shortOnly)check("Largest stock weight",Math.max(...input.current),Math.max(...weights),null,0);
-  input.positionBounds?.forEach((b,i)=>{if(b.min!==null||b.max!==null)check(`Position ${i+1} bounds`,input.current[i],weights[i],b.min,b.max);});
-  if(input.newNameGrossCap!==undefined)check("Combined new-name gross allocation",0,sum(weights.map((v,i)=>Math.abs(input.current[i])<1e-12?Math.abs(v):0)),null,input.newNameGrossCap);
-  if(input.turnoverCap!==null)check("Traded weight / NAV",0,turnover,null,input.turnoverCap);
-  if(input.changeCap!==null)check("Largest position change",0,norm(weights.map((v,i)=>v-input.current[i])),null,input.changeCap);
-  for(const i of input.locked)check(`Locked position ${i+1}`,input.current[i],weights[i],input.current[i],input.current[i]);
-  for(const exposure of input.exposures)check(exposure.name,dot(exposure.values,input.current),dot(exposure.values,weights),exposure.min,exposure.max);
-  if(audit.some(item=>!item.passed))return empty("Not solved","The numerical solution did not pass the constraint audit. No proposal has been applied.");
+  const t=sharpe?solved.x[scaleIndex]:1,raw=solved.x.slice(0,n).map(v=>v/t);
+  if(!raw.every(Number.isFinite)||!(t>0))return empty("Not solved","Numerical failure; no proposal has been applied.");
+  function inspect(weights:number[]){
+    const audit:OptimizerAudit[]=[];
+    function check(name:string,current:number,proposed:number,min:number|null,max:number|null){audit.push({name,current,proposed,min,max,passed:(min===null||proposed>=min-auditTolerance)&&(max===null||proposed<=max+auditTolerance)});}
+    const gross=sum(weights.map(Math.abs)),turnover=sum(weights.map((v,i)=>Math.abs(v-input.current[i])));
+    check("Net exposure",sum(input.current),sum(weights),netMin,netMax);
+    check("Gross exposure",sum(input.current.map(Math.abs)),gross,null,input.gross);
+    check("Largest absolute position",norm(input.current),norm(weights),null,input.positionCap);
+    if(input.longOnly)check("Smallest stock weight",Math.min(...input.current),Math.min(...weights),0,null);
+    if(input.shortOnly)check("Largest stock weight",Math.max(...input.current),Math.max(...weights),null,0);
+    input.positionBounds?.forEach((b,i)=>{if(b.min!==null||b.max!==null)check(`Position ${i+1} bounds`,input.current[i],weights[i],b.min,b.max);});
+    if(input.newNameGrossCap!==undefined)check("Combined new-name gross allocation",0,sum(weights.map((v,i)=>Math.abs(input.current[i])<1e-12?Math.abs(v):0)),null,input.newNameGrossCap);
+    if(input.turnoverCap!==null)check("Traded weight / NAV",0,turnover,null,input.turnoverCap);
+    if(input.changeCap!==null)check("Largest position change",0,norm(weights.map((v,i)=>v-input.current[i])),null,input.changeCap);
+    for(const i of input.locked)check(`Locked position ${i+1}`,input.current[i],weights[i],input.current[i],input.current[i]);
+    for(const exposure of input.exposures)check(exposure.name,dot(exposure.values,input.current),dot(exposure.values,weights),exposure.min,exposure.max);
+    return {weights,gross,turnover,audit};
+  }
+  // Remove numerical residue only on solver outputs. Preserve even a tiny
+  // existing holding when unchanged, and respect explicit nonzero bounds.
+  const original=inspect(raw);
+  if(original.audit.some(row=>!row.passed))return empty("Not solved","The numerical solution did not pass the constraint audit. No proposal has been applied.");
+  const clean=raw.map((weight,i)=>{
+    const {min,max}=bounds[i],before=input.current[i];
+    if(Math.abs(weight-before)<=auditTolerance&&before>=min&&before<=max)return before;
+    if(Math.abs(weight)<=auditTolerance&&min<=0&&max>=0)return 0;
+    return Math.max(min,Math.min(max,weight));
+  });
+  const acceptable=(result:ReturnType<typeof inspect>)=>result.audit.every(row=>row.passed)
+    &&(!sharpe||dot(mu,result.weights)>1e-8)
+    &&(netMin<=0||sum(result.weights)>0)&&(netMax>=0||sum(result.weights)<0);
+  let normalized=inspect(clean);
+  // Repair a rounding residual on an existing trade only. Prefer reducing
+  // turnover. All limits, including exposure vectors, are rechecked below.
+  const net=sum(clean),gap=Math.min(netMax,Math.max(netMin,net))-net;
+  if(Math.abs(gap)>1e-14){
+    const candidates=clean.map((w,i)=>({i,w,change:w-input.current[i]}))
+      .filter(({i,w,change})=>w!==0&&change!==0&&Math.abs(gap)<Math.abs(change)&&Math.abs(gap)<Math.abs(w)
+        &&w+gap>=bounds[i].min&&w+gap<=bounds[i].max)
+      .sort((a,b)=>Math.sign(gap)*(a.change-b.change));
+    for(const {i} of candidates){
+      const adjusted=clean.slice();
+      adjusted[i]+=gap;
+      const repaired=inspect(adjusted);
+      if(acceptable(repaired)){normalized=repaired;break;}
+    }
+  }
+  const {weights,gross,turnover,audit}=acceptable(normalized)?normalized:original;
   const risk=volatility(weights,covariance),expectedReturn=sharpe?dot(mu,weights):null;
   if(sharpe&&!(expectedReturn!>1e-8))return empty("Not solved",`No portfolio with positive ${scoreName} was found under these limits.`);
   return {status:"Solved",message:"Converged; every enabled constraint passed the independent weight audit.",weights,volatility:risk,currentVolatility:volatility(input.current,covariance),cash:1-sum(weights),gross,turnover,expectedReturn,assumedSharpe:expectedReturn!==null&&risk>1e-12?expectedReturn/risk:null,audit,iterations:solved.iteration,primalResidual:solved.primalResidual,dualResidual:solved.dualResidual};

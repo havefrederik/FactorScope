@@ -12,7 +12,11 @@ test("security drill-down connects holdings to transparent security analytics", 
   assert.match(page, /Analyze \$\{holding\.ticker\} security/);
   assert.match(page, /"Security Analysis"/);
   assert.match(page, /Select security for analysis/);
-  assert.match(page, /Explore a portfolio holding/);
+  assert.match(page, /"Held":"Other securities"/);
+  assert.match(page, /Share of forecast risk/);
+  assert.match(page, /<SecurityAnalysisContent key=\{holding.ticker\}/);
+  assert.match(page, /historyWindow\(source,view==="Overview"\?source.startDate:analysisStart/);
+  assert.doesNotMatch(page,/portfolio\.positions\.find.*holding\.ticker/);
   assert.match(page, /SecurityAnalysisWorkspace/);
   assert.match(page, /SecurityAnalysisContent/);
   assert.match(page, /view !== "Security Analysis"/);

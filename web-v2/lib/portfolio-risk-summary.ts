@@ -8,7 +8,7 @@ export function portfolioRiskSummary(forecast: CovarianceForecastAnalytics, weig
   const n=forecast.tickers.length, matrix=forecast.covarianceMatrix;
   const validMatrix=(m:number[][])=>m.length===n&&m.every(row=>row.length===n&&row.every(Number.isFinite));
   if(!(capital>0)||!Number.isFinite(capital)||!validMatrix(matrix)||new Set(forecast.tickers).size!==n)throw Error('Risk summary requires positive capital and a complete covariance matrix.');
-  if(Object.entries(weights).some(([t,w])=>!Number.isFinite(w)||(Math.abs(w)>1e-10&&!forecast.tickers.includes(t))))throw Error('Risk data does not cover every held asset.');
+  if(Object.entries(weights).some(([t,w])=>!Number.isFinite(w)||(w!==0&&!forecast.tickers.includes(t))))throw Error('Risk data does not cover every held asset.');
   const w=forecast.tickers.map(t=>weights[t]??0),quad=(m:number[][])=>w.reduce((s,v,i)=>s+v*m[i].reduce((z,c,j)=>z+c*w[j],0),0);
   const variance=quad(matrix);
   if(variance < -1e-10)throw Error('Invalid negative portfolio variance.');
@@ -38,6 +38,41 @@ export function portfolioRiskSummary(forecast: CovarianceForecastAnalytics, weig
     commonShare,residualShare,beta:beta===null?null:scaled(beta),longBeta:longBeta===null?null:scaled(longBeta),shortBeta:shortBeta===null?null:scaled(shortBeta),
     dollarBeta:beta===null?null:capital*beta,longDollarBeta:longBeta===null?null:capital*longBeta,shortDollarBeta:shortBeta===null?null:capital*shortBeta,
     gross:scaled(gross),net:scaled(net),long:scaled(long),short:scaled(short),grossDollars:capital*gross,netDollars:capital*net,longDollars:capital*long,shortDollars:capital*short,
-    positions:actual.filter(v=>Math.abs(v)>1e-10).length,modeledPositions:concentration.positions.length,grossCoverage:gross>0?modeledGross/gross:null,effectivePositions:concentration.effectivePositions,topFiveWeight:concentration.topFiveWeight,topFiveRisk:concentration.topFiveRisk,contributors:concentration.positions,
+    positions:actual.filter(v=>v!==0).length,modeledPositions:concentration.positions.length,grossCoverage:gross>0?modeledGross/gross:null,effectivePositions:concentration.effectivePositions,topFiveWeight:concentration.topFiveWeight,topFiveRisk:concentration.topFiveRisk,contributors:concentration.positions,
   };
+}
+
+type HoldingValue = {ticker:string; value:number};
+
+export function forecastAllocation<T extends HoldingValue>(holdings:T[],capital:number,forecast:CovarianceForecastAnalytics|null){
+  const held=holdings.filter(h=>h.ticker!=='CASH'&&h.value!==0);
+  const modeled=new Set(forecast?.tickers);
+  const excluded=held.filter(h=>!modeled.has(h.ticker));
+  const weights=Object.fromEntries(held.filter(h=>modeled.has(h.ticker)).map(h=>[h.ticker,h.value/capital]));
+  return {held,weights,excluded};
+}
+
+// The table and security details read the same Euler shares as Overview.
+// An uncovered holding still has market value and weight. Its risk is unknown.
+export function positionForecast<T extends HoldingValue>(holdings:T[],capital:number,forecast:CovarianceForecastAnalytics|null){
+  const {held,weights,excluded}=forecastAllocation(holdings,capital,forecast);
+  let summary:ReturnType<typeof portfolioRiskSummary>|undefined;
+  let error='';
+  if(forecast&&Object.keys(weights).length){
+    try { summary=portfolioRiskSummary(forecast,weights,capital,'capital',excluded); }
+    catch(e){ error=(e as Error).message; }
+  }
+  const shares=new Map(summary?.contributors.map(c=>[c.ticker,c.riskShare]));
+  const rows=held.map(holding=>{
+    const i=forecast?.tickers.indexOf(holding.ticker)??-1;
+    const riskShare=shares.get(holding.ticker)??null;
+    const covered=!!summary&&i>=0;
+    return {
+      holding,weight:capital>0?holding.value/capital:null,covered,riskShare,
+      annualRisk:summary&&riskShare!==null?summary.annualDollarRisk*riskShare:null,
+      volatility:covered?Math.sqrt(forecast!.covarianceMatrix[i][i]):null,
+      beta:covered?forecast!.marketBetas?.[i]??null:null,
+    };
+  }).sort((a,b)=>(b.riskShare??-Infinity)-(a.riskShare??-Infinity)||Math.abs(b.holding.value)-Math.abs(a.holding.value));
+  return {rows,error};
 }

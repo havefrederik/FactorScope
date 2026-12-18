@@ -78,3 +78,36 @@ test('market-only model beta equals the loading, with correct stock order and no
  Object.values(changed.series).forEach(s=>s.points.forEach(p=>{if(p.date>base.asOf)p.close*=3}));f.rows.forEach(r=>{if(r.date>base.asOf)r.values.fill(100)});
  assert.deepEqual(a,academicRisk(changed,base,[.2,.2,.3,.3],f,[0],[],null));
 });
+
+import {positionForecast,forecastAllocation} from '../lib/portfolio-risk-summary.ts';
+
+test('position rows use Overview covariance and include fixed holdings but no candidates or cash',()=>{
+  const holdings=[{ticker:'B',value:-15},{ticker:'A',value:100},{ticker:'Missing',value:10},{ticker:'CASH',value:5},{ticker:'Candidate',value:0}];
+  const {weights,excluded}=forecastAllocation(holdings,100,model);
+  const overall=portfolioRiskSummary(model,weights,100,'capital',excluded);
+  const {rows,error}=positionForecast(holdings,100,model);
+  assert.equal(error,'');
+  assert.equal(rows.length,overall.positions);
+  assert.deepEqual(rows.map(p=>p.holding.ticker),['A','B','Missing']);
+  assert.ok(rows[1].riskShare<0&&rows[1].annualRisk<0);
+  for(const [i,p] of overall.contributors.entries()){
+    close(rows[i].riskShare,p.riskShare);
+    close(rows[i].annualRisk,p.riskShare*overall.annualDollarRisk);
+    close(rows[i].volatility,Math.sqrt(model.covarianceMatrix[i][i]));
+    close(rows[i].beta,model.marketBetas[i]);
+  }
+  close(rows[0].annualRisk+rows[1].annualRisk,overall.annualDollarRisk);
+  close(rows[2].weight,.1);
+  for(const field of ['beta','volatility','riskShare','annualRisk'])assert.equal(rows[2][field],null);
+  const noData=positionForecast(holdings,100,null);
+  assert.ok(noData.rows.every(p=>!p.covered&&p.riskShare===null));
+  assert.equal(positionForecast(holdings,100,{...model,marketBetas:undefined}).rows[0].beta,null);
+});
+
+test('actual nonzero input holdings remain holdings regardless of solver display precision',()=>{
+  const tiny=1e-11;
+  const summary=portfolioRiskSummary(model,{A:1-tiny,B:tiny},1e6);
+  assert.equal(summary.modeledPositions,2);
+  assert.equal(summary.positions,2);
+  assert.equal(summary.contributors[1].weight,tiny);
+});

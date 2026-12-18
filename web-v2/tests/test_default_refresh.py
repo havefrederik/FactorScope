@@ -37,6 +37,19 @@ class DefaultRefresh(unittest.TestCase):
         self.assertFalse(week("2026-09-30", "2026-10-01"))
         self.assertFalse(week("2020-12-31", "2021-01-01"))
 
+    def test_reviewed_action_keeps_cash_and_publishes_only_standard_fields(self):
+        days = np.array(["2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"])
+        ledger = pd.DataFrame(dict(permno=[1], strict=[True], REIT_sensitivity_pool=[True],
+                                   identity_block=[False], chosen_symbol=["A"]))
+        account = dict(tickers=["A"], rows=[[days[0], 1., [[0, 1.]], False, 0.]])
+        daily = np.array([[0.], [.10], [0.], [-.10], [np.nan]])
+        extend = refresh["continue_account"]
+        with patch.dict(extend.__globals__, estimate=lambda *args: (np.array([1.]), 50)):
+            extend(account, days, daily, ledger, {"A": {"effective": days[3]}},
+                   pd.DataFrame({"RF": [0.]}), days[3])
+        self.assertEqual(set(account), {"tickers", "rows", "valuation"})
+        self.assertAlmostEqual(account["valuation"]["cash"], 990000.)
+
     def test_existing_positions_earn_next_close_and_later_mark_never_seeds_history(self):
         days = np.array(["2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04"])
         ledger = pd.DataFrame(dict(permno=[1, 2], strict=[True]*2, REIT_sensitivity_pool=[True]*2,

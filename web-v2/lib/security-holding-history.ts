@@ -1,6 +1,6 @@
 import type { MarketPayload, SecurityDecomposition, SecurityDrilldownAnalytics } from './analytics.ts';
 import type { ExamplePortfolioResult } from './example-portfolio.ts';
-import { buildPortfolioGroups } from './portfolio-groups.ts';
+import { buildPortfolioGroups, holdingInterval } from './portfolio-groups.ts';
 
 export type SecurityHoldingHistory = {
   dates: string[];
@@ -34,11 +34,8 @@ export function securityHoldingHistory(
   const previousDate = new Map(sessions.slice(1).map((point, i) => [point.date, sessions[i].date]));
   const beginningExposure = days.map((day, i) => {
     if (i === 0) return 0;
-    const endValue = (day.returnValues ?? day.values)[0];
-    if (endValue === 0) return 0;
-    const before = prices.get(previousDate.get(day.date) ?? ''), after = prices.get(day.date);
-    return Number.isFinite(endValue) && before !== undefined && after !== undefined && Number.isFinite(before) && Number.isFinite(after) && before > 0 && after > 0
-      ? endValue * before / after / days[0].nav : null;
+    const interval=holdingInterval(day,days[i-1],0,previousDate.get(day.date),prices);
+    return interval?interval.begin/days[0].nav:null;
   });
   return {
     dates: days.map(day => day.date),

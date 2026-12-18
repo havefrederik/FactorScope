@@ -17,6 +17,8 @@ test("shared holdings view presents uploaded snapshots without inventing history
     assert.doesNotMatch(snapshot,/aria-label="Holdings history date"|Allocation weight|Last allocation|monthly/i);
     const history=renderToStaticMarkup(React.createElement(Holdings,{...base,history:{dates:["2025-01-15","2025-01-16"],selectedDate:"2025-01-16",onSelectDate:()=>{}},allocation:{date:"2025-01-15",weights:{A:.8,B:-.2,CASH:.4}}}));
     assert.match(history,/aria-label="Holdings history date"/);assert.match(history,/Allocation weight/);assert.match(history,/80\.00%/);assert.match(history,/2025-01-15/);assert.doesNotMatch(history,/monthly/i);
+    const candidates=renderToStaticMarkup(React.createElement(Holdings,{...base,positions:[...base.positions,{ticker:"CANDIDATE",value:0}]}));
+    assert.doesNotMatch(candidates,/CANDIDATE/);
     const nearZero=renderToStaticMarkup(React.createElement(Holdings,{...base,positions:[{ticker:"A",value:100},{ticker:"CASH",value:-1e-10}]}));
     assert.doesNotMatch(nearZero,/-0\.00%|\-\$0/);
   }finally{await rm(directory,{recursive:true,force:true});}

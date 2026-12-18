@@ -1,5 +1,5 @@
 import type { MarketPayload } from "./analytics.ts";
-import type { ExamplePortfolioResult } from "./example-portfolio.ts";
+import type { ExampleDay, ExamplePortfolioResult } from "./example-portfolio.ts";
 
 export type PortfolioGrouping = "Stocks" | "Sectors" | "Long / short";
 export type ReturnGroup = {
@@ -10,6 +10,8 @@ export type ReturnGroup = {
   contribution: (number | null)[]; // Cumulative signed P&L per dollar of starting portfolio NAV.
   held: boolean[]; // Exposure during each return interval. The anchor uses its closing holdings.
   incomplete: boolean;
+  partial: boolean; // Only the fully covered names contribute to a partial basket.
+  missing: Record<string,string>; // First unresolved session for each stock.
 };
 
 export type HoldingPeriod = {
@@ -35,9 +37,28 @@ export function sectorHoldingPeriods(example: Pick<ExamplePortfolioResult, "tick
   return periods.sort((a,b) => b.firstClose.localeCompare(a.firstClose) || a.ticker.localeCompare(b.ticker));
 }
 
-// Time-weighted gross returns of the actual sector sleeves. Recover each session's
-// post-rebalance, beginning capital from ending positions and adjusted-price ratios.
-// Transfers between sleeves and execution costs are not sector investment returns.
+// Only adjacent market sessions can define a daily contribution. A closing
+// rebalance changes the investment, so it always needs both stock prices.
+export function holdingInterval(day:ExampleDay,previous:ExampleDay,index:number,prior:string|undefined,prices:Map<string,number>){
+  const end=(day.returnValues??day.values)[index];
+  const opening=previous.values[index];
+  if(end===0){
+    // Cash settlement can remove a holding even on a day without a rebalance.
+    if(day.noRebalance&&opening!==0)return null;
+    return {begin:0,pnl:0};
+  }
+  if(!prior||prior!==previous.date||!Number.isFinite(end))return null;
+  const before=prices.get(prior),after=prices.get(day.date);
+  if(before!==undefined&&after!==undefined&&Number.isFinite(before)&&Number.isFinite(after)&&before>0&&after>0){
+    const begin=end*before/after;
+    if(Number.isFinite(begin))return {begin,pnl:end-begin};
+  }
+  // With no trade or exit, the two public closing balances describe the
+  // same shares. This cannot supply standalone returns or a risk forecast.
+  return day.noRebalance&&!day.returnValues&&Number.isFinite(opening)&&opening*end>0
+    ? {begin:opening,pnl:end-opening}:null;
+}
+
 export function buildPortfolioGroups(payload: MarketPayload, example: Pick<ExamplePortfolioResult,"tickers"|"days">, sectors: Record<string,string>, grouping: PortfolioGrouping = "Sectors") {
   const dates=example.days.map(day=>day.date);
   const benchmark=payload.series.SPY?.points??[];
@@ -45,39 +66,57 @@ export function buildPortfolioGroups(payload: MarketPayload, example: Pick<Examp
   const prices=example.tickers.map(ticker=>new Map((payload.series[ticker]?.points??[]).map(point=>[point.date,point.close])));
   const bySector=new Map<string,number[]>();
   example.tickers.forEach((ticker,i)=>{const name=grouping==="Stocks"?ticker:sectors[ticker]??"Unclassified";const indexes=bySector.get(name)??[];indexes.push(i);bySector.set(name,indexes);});
-  if(grouping==="Long / short") {bySector.clear(); for(const [name,sign] of [["Long",1],["Short",-1]] as const){const indexes=example.tickers.map((_,i)=>i).filter(i=>example.days.some(day=>(day.returnValues??day.values)[i]*sign>0));if(indexes.length)bySector.set(name,indexes);}}
-  const startingNav = example.days[0]?.nav;
-  function belongs(value: number, name: string) {
-    if (value === 0) return false;
-    return grouping !== "Long / short" || (name === "Long" ? value > 0 : value < 0);
+  if(grouping==="Long / short"){
+    bySector.clear();
+    for(const [name,sign] of [["Long",1],["Short",-1]] as const){
+      const indexes=example.tickers.map((_,i)=>i).filter(i=>example.days.some(day=>
+        day.values[i]*sign>0||(day.returnValues?.[i]??0)*sign>0));
+      if(indexes.length)bySector.set(name,indexes);
+    }
   }
+  const startingNav = example.days[0]?.nav;
   const groups: ReturnGroup[] = [...bySector].sort(([a],[b])=>a.localeCompare(b)).map(([name,indexes])=>({
     name, indexes, tickers: indexes.map(i=>example.tickers[i]),
     curve: [1], contribution: [0], held: [indexes.some(i=>belongs(example.days[0]?.values[i] ?? 0, name))],
-    incomplete: false
+    incomplete:false, partial:false, missing:{}
   }));
-  for (let d = 1; d < example.days.length; d++) {
-    const day = example.days[d], prior = previousDate.get(day.date);
-    const returnValues = day.returnValues ?? day.values;
-    for (const group of groups) {
-      let capital = 0, pnl = 0, held = false;
-      for (const i of group.indexes) {
-        const endValue = returnValues[i];
-        if (!Number.isFinite(endValue)) { group.incomplete = true; break; }
-        if (!belongs(endValue, group.name)) continue;
-        held = true;
-        const before = prior ? prices[i].get(prior) : undefined, after = prices[i].get(day.date);
-        if (before === undefined || after === undefined || !Number.isFinite(before) || !Number.isFinite(after) || before <= 0 || after <= 0) {
-          group.incomplete = true;
-          break;
-        }
-        const beginValue = endValue * before / after;
-        capital += Math.abs(beginValue);
-        pnl += endValue - beginValue;
+  function belongs(value:number,name:string){
+    return Number.isFinite(value)&&value!==0&&(grouping!=="Long / short"||(name==="Long"?value>0:value<0));
+  }
+  // Select a constant set of covered names for each multi-stock curve.
+  // Never drop a stock only on its missing days or redistribute its capital.
+  for(const group of groups){
+    const intervals=group.indexes.map(i=>{
+      const ticker=example.tickers[i];
+      const byDay=example.days.slice(1).map((day,k)=>{
+        const previous=example.days[k];
+        const interval=holdingInterval(day,previous,i,previousDate.get(day.date),prices[i]);
+        if(interval)return belongs(interval.begin,group.name)?interval:null;
+        const exposure=(day.returnValues??day.values)[i];
+        const side=Number.isFinite(exposure)&&exposure!==0?exposure:previous.values[i];
+        if(grouping!=="Long / short"||belongs(side,group.name))group.missing[ticker]??=day.date;
+        return null;
+      });
+      return {i,ticker,byDay};
+    });
+    const covered=intervals.filter(s=>!group.missing[s.ticker]);
+    const gap=Object.values(group.missing).sort()[0];
+    group.incomplete=!!gap;
+    group.partial=!!gap&&covered.some(s=>s.byDay.some(Boolean));
+    const included=group.partial?covered:intervals;
+    group.held[0]=included.some(({i})=>belongs(example.days[0]?.values[i]??0,group.name));
+    for(let d=1;d<example.days.length;d++){
+      let capital=0,pnl=0;
+      for(const stock of included){
+        const interval=stock.byDay[d-1];
+        if(!interval)continue;
+        capital+=Math.abs(interval.begin);
+        pnl+=interval.pnl;
       }
-      group.held.push(held);
-      group.curve.push(group.incomplete ? null : group.curve[d-1]! * (1 + (capital > 0 ? pnl / capital : 0)));
-      group.contribution.push(group.incomplete || !(startingNav > 0) ? null : group.contribution[d-1]! + pnl / startingNav);
+      const unavailable=!!gap&&!group.partial&&dates[d]>=gap;
+      group.held.push(capital>0);
+      group.curve.push(unavailable?null:group.curve[d-1]!*(1+(capital>0?pnl/capital:0)));
+      group.contribution.push(unavailable||!(startingNav>0)?null:group.contribution[d-1]!+pnl/startingNav);
     }
   }
   return {dates,groups};

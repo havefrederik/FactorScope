@@ -109,3 +109,63 @@ test('strategy cash remains cash until reinvested and stock weights are not resc
   assert.ok(Math.abs(h.days[1].values[0]-800000)<.00001);
   assert.equal(h.days[1].values[1],0);
 });
+
+import {buildPortfolioGroups} from '../lib/portfolio-groups.ts';
+import {securityHoldingHistory} from '../lib/security-holding-history.ts';
+
+test('missing history preserves the public holding and stops its series at the first unpriced execution',()=>{
+  const cutoff='2026-10-30',start='2022-11-07';
+  const rows=published.rows.filter(r=>r[0]<=cutoff);
+  const payload={asOf:cutoff,series:{SPY:{points:rows.map(([date])=>({date,close:100}))}}};
+  const example=researchPortfolio(published,payload,start);
+  const history=securityHoldingHistory(payload,example,'TECH',start,cutoff);
+  const i=example.tickers.indexOf('TECH');
+  const firstGap=example.days.findIndex((d,k)=>k>0&&d.returnValues&&example.days[k-1].values[i]>0);
+  assert.ok(firstGap>0);
+  assert.equal(history.incomplete,true);
+  assert.ok(history.contribution.slice(0,firstGap).every(Number.isFinite));
+  assert.ok(history.contribution.slice(firstGap).every(x=>x===null));
+  assert.ok(history.weights.at(-1)>0);
+  assert.equal(payload.series.TECH,undefined);
+});
+
+test('one missing stock leaves a labeled covered group with its original capital and complete holdings',()=>{
+  const dates=['2026-11-27','2026-11-30','2026-12-01','2026-12-02'];
+  const points=prices=>prices.map((close,i)=>({date:dates[i],close}));
+  const payload={asOf:dates[3],series:{SPY:{points:points([100,100,100,100])},B:{points:points([100,110,110,121])}}};
+  const account={tickers:['A','B'],rows:[
+    [dates[0],1,[[0,.5],[1,.5]],false,0],
+    [dates[1],1.1,[[0,.5],[1,.5]],false,0],
+    [dates[2],1.1,[[1,1]],true,0],
+    [dates[3],1.21,[[1,1]],false,0]]};
+  const example=researchPortfolio(account,payload,dates[0]);
+  const groups=()=>buildPortfolioGroups(payload,example,{A:'Finance',B:'Finance'}).groups[0];
+  const group=groups();
+  assert.equal(group.partial,true);
+  assert.deepEqual(group.missing,{A:dates[2]});
+  assert.deepEqual(group.tickers,['A','B']);
+  assert.ok(Math.abs(group.contribution.at(-1)-.16)<1e-10);
+  assert.ok(Math.abs(group.curve.at(-1)-1.21)<1e-10);
+  const history=securityHoldingHistory(payload,example,'A',dates[0],dates[3]);
+  assert.deepEqual(history.contribution,[0,.05,null,null]);
+  assert.equal(history.weights.at(-1),0);
+  // A shorter, fully covered period must be evaluated independently.
+  const early=securityHoldingHistory(payload,example,'A',dates[0],dates[1]);
+  assert.equal(early.incomplete,false);
+  assert.equal(early.contribution.at(-1),.05);
+  payload.series.A={points:points([100,110,110,110])};
+  const complete=buildPortfolioGroups(payload,researchPortfolio(account,payload,dates[0]),{A:'Finance',B:'Finance'}).groups[0];
+  assert.ok(!complete.incomplete&&!complete.partial);
+  assert.ok(Math.abs(complete.contribution.at(-1)-.21)<1e-10);
+});
+
+test('a cash settlement without a price cannot become a zero return or a complete loss',()=>{
+  const rows=[['2026-12-01',1,[[0,1]],false,0],['2026-12-02',1.05,[],false,0,1]];
+  const payload={asOf:rows[1][0],series:{SPY:{points:rows.map(([date])=>({date,close:100}))}}};
+  const example=researchPortfolio({tickers:['A'],rows},payload,rows[0][0]);
+  const group=buildPortfolioGroups(payload,example,{A:'One'}).groups[0];
+  assert.deepEqual(group.contribution,[0,null]);
+  assert.deepEqual(group.curve,[1,null]);
+  assert.equal(group.partial,false);
+  assert.equal(example.days[1].cash,1050000);
+});

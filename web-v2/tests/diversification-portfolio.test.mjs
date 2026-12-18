@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {withPublishedFactors} from '../lib/academic-factors.ts';
-import {researchPortfolio} from '../lib/diversification-portfolio.ts';
+import {completedPriceDate,latestValuation,researchPortfolio} from '../lib/diversification-portfolio.ts';
 
 test('published weekly account carries its July positions forward and compounds the extension',()=>{
   const account=JSON.parse(readFileSync(new URL('../public/data/portfolio-18.json',import.meta.url)));
@@ -35,22 +35,32 @@ test('published weekly account carries its July positions forward and compounds 
 });
 
 const published=JSON.parse(readFileSync(new URL('../public/data/portfolio-18.json',import.meta.url)));
-test('Default Portfolio stops at the last strategy row even when prices extend beyond it',()=>{
+test('October continuation and every later update keep the research account and the no-trade mark separate',()=>{
   const october=published.rows.filter(r=>r[0].startsWith('2026-10'));
   assert.equal(october.length,22);
   assert.deepEqual(october.filter(r=>r[3]).map(r=>r[0]),['2026-10-05','2026-10-12','2026-10-19','2026-10-26']);
   assert.ok(Math.abs(october.at(-1)[1]-3.167032625226)<1e-9);
   const last=published.rows.at(-1);
-  assert.deepEqual(Object.keys(published).sort(),['rows','tickers']);
-  const later=new Date(Date.parse(last[0])+86400000).toISOString().slice(0,10);
+  const mark=published.valuation;
+  assert.equal(mark.start,last[0]);
+  assert.ok(mark.date>last[0]);
   const roster=JSON.parse(readFileSync(new URL('../lib/diversification-roster.json',import.meta.url)));
-  const series={SPY:{points:[...published.rows.map(([date])=>({date,close:100})),{date:later,close:200}]}};
-  const h=researchPortfolio(published,{asOf:later,series},'2026-09-30');
+  const series={SPY:{points:[...published.rows.map(([date])=>({date,close:100})),{date:mark.date,close:200}]}};
+  const h=researchPortfolio(published,{asOf:mark.date,series},'2026-09-30');
   assert.equal(h.analytics.endDate,last[0]);
   assert.equal(h.days.at(-1).nav,last[1]*1e6);
   for(const [i,ticker] of published.tickers.entries()){
     assert.equal(roster[i].ticker,ticker);
     assert.ok(Math.abs(roster[i].value-h.days.at(-1).values[i])<=.0051);
+  }
+  const value=latestValuation(published,{series});
+  assert.equal(value.date,mark.date);
+  assert.ok(value.nav>0);
+  if(mark.date==='2026-12-16'&&last[0]==='2026-10-30'){
+    assert.equal(Math.round(value.nav),3062857);
+    assert.equal(Math.round(value.cash),47773);
+    assert.equal(mark.positions.some(([i])=>published.tickers[i]==='TECH'),false);
+    assert.ok(Math.abs(value.change+.03289376684)<1e-9);
   }
 });
 
@@ -65,12 +75,31 @@ test('share prices may advance while a new factor release is waiting for the nex
   assert.equal(points.length,270);
 });
 
-test('earlier analysis dates cap holdings and portfolio returns together',()=>{
-  const series={SPY:{points:published.rows.map(([date])=>({date,close:100}))}};
-  const h=researchPortfolio(published,{asOf:'2026-10-11',series},'2026-09-30');
-  assert.equal(h.analytics.endDate,'2026-10-09');
-  assert.equal(h.days.at(-1).date,h.analytics.endDate);
-  assert.equal(h.rebalances.at(-1).date,'2026-10-05');
+test('mark drifts on adjusted returns, settles cash once and freezes on missing or unfinished quotes',()=>{
+  const dates=['2026-12-16','2026-12-17','2026-12-18'];
+  const account={tickers:['A','B'],rows:[['2026-10-30',1,[[0,.5],[1,.5]],true,0]],
+    valuation:{start:'2026-10-30',date:dates[0],cash:100000,positions:[[0,500000],[1,400000]]}};
+  const prices=(...values)=>({points:values.map((close,i)=>({date:dates[i],close}))});
+  const raw={series:{SPY:prices(100,110,120),A:prices(10,12,15),B:prices(100,75,90)}};
+  const original=structuredClone(account);
+  const now=new Date('2026-12-18T16:30:00Z');
+  assert.equal(completedPriceDate(raw,now),dates[1]);
+  const mark=latestValuation(account,raw,completedPriceDate(raw,now));
+  assert.equal(mark.date,dates[1]);
+  assert.equal(mark.nav,1000000);
+  assert.equal(mark.cash,100000);
+  assert.equal(mark.change,0);
+  assert.equal(mark.limited,false);
+  const closed=new Date('2026-12-18T21:15:00Z');
+  assert.equal(latestValuation(account,raw,completedPriceDate(raw,closed)).nav,1210000);
+  raw.series.A.points.splice(1,1);
+  const gap=latestValuation(account,raw,completedPriceDate(raw,closed));
+  assert.equal(gap.date,dates[0]);
+  assert.equal(gap.limited,true);
+  assert.equal(gap.nav,1000000);
+  assert.deepEqual(account,original);
+  assert.equal(latestValuation({...account,valuation:{...account.valuation,start:'2026-09-30'}},raw),null);
+  assert.equal(latestValuation({...account,valuation:undefined},raw),null);
 });
 
 test('strategy cash remains cash until reinvested and stock weights are not rescaled',()=>{

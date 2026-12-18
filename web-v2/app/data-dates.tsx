@@ -1,15 +1,15 @@
 type Props = {
   modelDate?:string;
+  factorDate?:string;
   loading:boolean;
   failed:boolean;
-  statistical?:boolean;
 };
 
-export default function DataDates({modelDate,loading,failed,statistical}:Props){
+export default function DataDates({modelDate,factorDate,loading,failed}:Props){
+  const earlier=modelDate && factorDate && modelDate<factorDate;
   return <div className="model-date" aria-live="polite">
-    {loading ? "Loading…" : failed ? "Data unavailable" : <>
-      {statistical ? "Statistical model through" : "Model through"}
-      {modelDate ? <time dateTime={modelDate}>{modelDate}</time> : <span>—</span>}
-    </>}
+    {loading ? "Loading…" : failed ? "Data unavailable" :
+      earlier ? "This view ends before the latest published factor date." :
+      "Models run through the last date with published factor data."}
   </div>;
 }

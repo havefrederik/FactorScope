@@ -5,7 +5,55 @@ import {historicalSharpe} from "./historical-sharpe.ts";
 
 export const diversificationName = "Default Portfolio";
 export type AccountRow = [date:string, wealth:number, holdings:[number,number][], executed:boolean, feeFraction:number, cashWeight?:number];
-export type ResearchAccount = {tickers:string[]; rows:AccountRow[]};
+type ClosingMark = {start:string; date:string; positions:[number,number][]; cash:number};
+export type ResearchAccount = {tickers:string[]; rows:AccountRow[]; valuation?:ClosingMark};
+export type PortfolioValuation = {start:string; date:string; nav:number; cash:number; change:number; limited:boolean};
+
+// Separate a live Yahoo quote from the most recent completed US close.
+export function completedPriceDate(raw:MarketPayload, now=new Date()){
+  const clock=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",
+    year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"});
+  const ny=Object.fromEntries(clock.formatToParts(now).map(p=>[p.type,p.value]));
+  const today=[ny.year,ny.month,ny.day].join("-");
+  return raw.series.SPY?.points.findLast(p=>p.date<today || (p.date===today && Number(ny.hour)>=16))?.date;
+}
+
+// The published mark incorporates reviewed corporate actions. Only complete,
+// common closes can advance it. The result never becomes an account row.
+export function latestValuation(account:ResearchAccount, raw:MarketPayload, through=completedPriceDate(raw)):PortfolioValuation|null {
+  const mark=account.valuation, last=account.rows.at(-1);
+  if(!mark || !last || mark.start!==last[0] || mark.date<=mark.start || !(last[1]>0)
+    || !Number.isFinite(mark.cash) || mark.cash<0) return null;
+  const seen=new Set<number>();
+  let nav=mark.cash, date=mark.date, limited=false;
+  const positions:{value:number; prices:Map<string,number>; anchor:number|undefined}[]=[];
+  for(const [index,value] of mark.positions){
+    if(!account.tickers[index] || seen.has(index) || !Number.isFinite(value) || value<=0) return null;
+    seen.add(index);
+    nav+=value;
+    const series=raw.series[account.tickers[index]];
+    const prices=new Map((series?.points??[]).filter(p=>p.date>=mark.date).map(p=>[p.date,p.close]));
+    positions.push({value,prices,anchor:prices.get(mark.date)});
+  }
+  if(!(nav>0))return null;
+  for(const point of raw.series.SPY?.points??[]){
+    if(!through || point.date>through)break;
+    if(point.date<=date)continue;
+    let total=mark.cash;
+    for(const {value,prices,anchor} of positions){
+      const close=prices.get(point.date);
+      if(!anchor || anchor<=0 || !close || close<=0 || !Number.isFinite(close/anchor)){
+        limited=true;
+        break;
+      }
+      total+=value*close/anchor;
+    }
+    if(limited)break;
+    date=point.date;
+    nav=total;
+  }
+  return {date,start:mark.start,nav,cash:mark.cash,change:nav/(last[1]*1_000_000)-1,limited};
+}
 
 export function researchPortfolio(account:ResearchAccount, payload:MarketPayload, start:string):ExamplePortfolioResult|null {
   const prices = account.tickers.map(t => new Map(payload.series[t]?.points.map(p=>[p.date,p.close])));

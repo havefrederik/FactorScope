@@ -75,18 +75,18 @@ async function renderComponent(name,props){
   }finally{await rm(dir,{recursive:true,force:true});}
 }
 
-test("Only the effective model date appears in the header, including earlier snapshots",async()=>{
-  const current=await renderComponent("data-dates",{modelDate:"2026-10-30"});
-  assert.match(current,/Model through/);
-  assert.match(current,/>2026-10-30</);
-  assert.equal(current.match(/<time /g)?.length,1);
-  assert.doesNotMatch(current,/Prices|Holdings|French factors|Risk cutoff/);
-  const statistical=await renderComponent("data-dates",{statistical:true,modelDate:"2026-09-25"});
-  assert.match(statistical,/Statistical model through/);
-  assert.match(statistical,/>2026-09-25</);
+test("The header explains the published factor cutoff without a date strip",async()=>{
+  const factorDate="2026-10-30";
+  const current=await renderComponent("data-dates",{modelDate:factorDate,factorDate});
+  assert.match(current,/Models run through the last date with published factor data/);
+  const earlier=await renderComponent("data-dates",{modelDate:"2026-09-25",factorDate});
+  assert.match(earlier,/This view ends before the latest published factor date/);
+  for(const view of [current,earlier]){
+    assert.doesNotMatch(view,/<time|2026-|Prices|Holdings|French factors|Risk cutoff|Model through/);
+  }
   for(const flag of ["failed","loading"]){
-    const status=await renderComponent("data-dates",{[flag]:true,modelDate:"2026-09-30"});
-    assert.doesNotMatch(status,/2026-09-30/);
+    const status=await renderComponent("data-dates",{[flag]:true,modelDate:"2026-09-30",factorDate});
+    assert.doesNotMatch(status,/2026-|published factor/);
     assert.match(status,flag==="failed"?/Data unavailable/:/Loading/);
   }
 });

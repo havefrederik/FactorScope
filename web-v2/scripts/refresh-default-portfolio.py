@@ -1,4 +1,4 @@
-"""Append complete strategy months through the shared factor and price cutoff.
+"""Append complete strategy months and stage a separate no-trade valuation.
 
 Run with --state /private/path (NumPy, pandas and the site's Node dependencies).
 The state directory holds the admission ledger, price manifest, verified cash
@@ -225,14 +225,12 @@ def next_week(day, following):
 
 
 def continue_account(account, days, returns, ledger, actions, factors, end):
-    # Discard any legacy post-strategy snapshot on the first update.
-    account.pop("valuation", None)
     rows, names = account["rows"], account["tickers"]
     stocks = np.array([ledger.index[ledger.chosen_symbol.eq(name)].item() for name in names])
     eligible = (ledger.strict & ledger.REIT_sensitivity_pool & ~ledger.identity_block
                 & ~ledger.permno.isin([21298, 19803, 18215])).to_numpy()
     exits = np.array([actions.get(name, {}).get("effective", "9999-12-31") for name in names])
-    for event in exits[exits <= end]:
+    for event in exits[exits <= days[-1]]:
         require(event in days, "Settlement must be on the market calendar")
     first = np.flatnonzero(days == rows[-1][0]).item()
     last = np.flatnonzero(days == end).item()
@@ -268,6 +266,14 @@ def continue_account(account, days, returns, ledger, actions, factors, end):
         if 1-w.sum() > 1e-12:
             row.append(round(float(1-w.sum()), 12))
         rows.append(row)
+    # Rebase from the public closing weights. Never pass the mark into a later strategy update.
+    w = holdings(rows[-1], len(names))
+    capital = rows[-1][1] * 1_000_000
+    dollars, cash = w * capital, max(0., 1-w.sum()) * capital
+    for i in range(last+1, len(days)):
+        dollars, cash = advance(dollars, cash, returns[i, stocks], exits == days[i], names, days[i], dollars > 0)
+    account["valuation"] = dict(start=end, date=days[-1], cash=round(float(cash), 6),
+                                positions=[[int(j), round(float(dollars[j]), 6)] for j in np.flatnonzero(dollars)])
     return decisions
 
 
@@ -306,13 +312,14 @@ def refresh(state, offline=None):
     require(frozen.index[-1] == previous and set(fresh.columns) == set(frozen.columns), "Wrong factor checkpoint")
     extra = fresh.loc[(fresh.index > previous) & (fresh.index <= end), frozen.columns]
     factors = pd.concat([frozen, extra]).rename_axis("date")
-    mask = days <= end
-    decisions = continue_account(account, days[mask], returns[mask], ledger, actions, factors, end)
+    decisions = continue_account(account, days, returns, ledger, actions, factors, end)
     # Operational guard against a provider outage. Never substitute a different model.
     baseline = read(checkpoint / "audit.json")["donors"]
     counts = [d["donors"] for d in decisions]
     require(counts and min(counts) >= .95 * baseline, f"Review statistical universe coverage {counts}")
-    require(account["rows"][-1][0] == end, "Strategy history ends before the shared cutoff")
+    marked = account["valuation"]
+    require(marked["date"] > end and marked["date"] >= read(SITE / ACCOUNT).get("valuation", {}).get("date", ""),
+            "Stale valuation")
     weights = holdings(account["rows"][-1], len(roster))
     for item, weight in zip(roster, weights):
         item["value"] = round(float(weight) * account["rows"][-1][1] * 1_000_000, 2)
@@ -320,6 +327,7 @@ def refresh(state, offline=None):
     out.mkdir(exist_ok=True)
     if (out / "audit.json").exists():
         require(read(out / "audit.json")["previous"] == previous, "Existing checkpoint has a different parent")
+    mask = days <= end
     np.savez_compressed(out / "panel.npz", dates=days[mask].astype("datetime64[D]"),
                         returns=returns[mask], permnos=ledger.permno.to_numpy())
     factors.to_csv(out / "factors.csv")
@@ -327,7 +335,8 @@ def refresh(state, offline=None):
     write(staged / ACCOUNT, account)
     write(staged / ROSTER, roster, True)
     summary = dict(previous=previous, through=end, feed=date, sessions=len(extra), donors=counts[-1],
-                   capital=account["rows"][-1][1]*1_000_000)
+                   capital=account["rows"][-1][1]*1_000_000, valuationDate=marked["date"],
+                   valuation=sum(v for _, v in marked["positions"]) + marked["cash"], cash=marked["cash"])
     inputs = [SITE / ACCOUNT, checkpoint / "panel.npz", checkpoint / "factors.csv", state / "ledger.csv",
               state / "actions.json", folder / "french.json", folder / "industries.zip"]
     write(out / "audit.json", dict(**summary, decisions=decisions, rejected=rejected,

@@ -521,14 +521,6 @@
 .example-portfolio .portfolio-overview-grid>.portfolio-holdings-panel{grid-area:holdings;position:static}
 @media(min-width:1001px){.example-portfolio .portfolio-overview-grid>.portfolio-holdings-panel .archive-date-heading{flex-direction:row;align-items:center}.example-portfolio .portfolio-overview-grid>.portfolio-holdings-panel .archive-date-heading label{width:auto;gap:12px}.example-portfolio .portfolio-overview-grid>.portfolio-holdings-panel .archive-table-scroll{max-height:390px}}
 .overview-summary{padding:5px 10px}
-.strategy-close,.valuation-detail{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
-.strategy-close{font-size:13px;font-weight:600;padding:8px 6px;border-bottom:1px solid var(--line)}
-.strategy-close time{display:inline-block;margin-left:4px;color:var(--muted);font-size:11px;font-weight:400}
-.strategy-close strong{font-size:15px}
-.valuation-summary{border-top:1px solid var(--line);margin:2px -10px -5px;padding:3px 10px 10px;background:color-mix(in srgb,var(--cyan) 4%,transparent)}
-.valuation-summary .strategy-close{border:0;padding-bottom:4px}
-.valuation-detail,.valuation-summary p{margin:0;padding:2px 6px;font-size:11px;color:var(--muted)}
-.valuation-detail strong{color:var(--text);font-weight:500}
 .example-portfolio .overview-summary .example-metrics{grid-template-columns:repeat(2,minmax(0,1fr));padding:0;margin:0;border:0;background:transparent;gap:0}
 .example-portfolio .overview-summary .example-metrics article{padding:8px 6px;border:0;gap:5px;grid-template-columns:1fr}
 .example-portfolio .overview-summary .example-metrics article:nth-child(-n+2){border-bottom:1px solid #282a26}
@@ -1184,38 +1176,26 @@
 
 .benchmark-coverage { margin: 0 1.25rem 1rem; color: var(--muted); font-size: .85rem; }
 
-/* Portfolio dates stay visible when coverage changes. */
-.data-dates{display:flex;align-items:center;gap:14px;font-variant-numeric:tabular-nums}
-.data-dates>span{display:grid;gap:2px;color:var(--muted);font-size:11px;white-space:nowrap;line-height:1.35}
-.data-dates>span+span{border-left:1px solid var(--line);padding-left:14px}
-.data-dates time,.data-dates b{font-size:12px;color:var(--text);font-weight:400}
-.data-dates .data-flag{color:var(--amber)}
+.model-date{display:flex;align-items:baseline;gap:7px;flex-shrink:0;color:var(--muted);font-size:12px;white-space:nowrap}
+.model-date time{font-variant-numeric:tabular-nums;color:var(--text)}
 .risk-view-tabs{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0 0 16px;border-bottom:1px solid var(--line)}
 .risk-view-tabs button{font-size:13px;cursor:pointer;padding:9px 0;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent}
 .risk-view-tabs button:hover,.risk-view-tabs [aria-selected=true]{color:var(--text)}
 .risk-view-tabs [aria-selected=true]{border-bottom-color:var(--cyan)}
-@media(max-width:1210px){
-  .topbar{height:auto;flex-wrap:wrap;padding-top:0;gap:0 18px}
-  .topbar .primary-navigation{min-height:48px}
-  .data-dates{flex:1 0 100%;padding:7px 0;border-top:1px solid var(--line)}
-  .data-dates>span{display:flex;align-items:center;gap:7px}
-}
-@media(max-width:815px){
-  .data-dates{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px}
-  .data-dates>span+span{padding:0;border:0}
-  .data-dates>span{display:grid;gap:2px}
-  .data-dates .data-flag{grid-column:1/-1}
+@media(max-width:970px){
+  .topbar{height:auto;flex-wrap:wrap;padding-top:10px;gap:4px 12px}
+  .topbar .primary-navigation{order:1;flex:0 0 100%;min-height:44px}
+  .model-date{font-size:11px}
 }
 @media(max-width:760px){
   .topbar{padding:12px 12px 0;gap:6px}
-  .topbar .primary-navigation{flex:0 0 100%;min-height:40px}
+  .topbar .primary-navigation{min-height:40px}
   .primary-navigation button{padding:0 9px}
   .risk-view-tabs{gap:4px 12px}
   .risk-view-tabs button{font-size:12px}
-  .data-dates>span,.data-dates time,.data-dates b{font-size:10px}
-  .data-dates>span{white-space:normal}
+  .model-date{font-size:10px;gap:4px}
 }
-@media(max-width:365px){.data-dates{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:380px){.model-date{display:grid;gap:0;justify-items:end}}
 
 /* Portfolio attribution: keep the live readout inside the plot. */
 .portfolio-chart-frame{display:grid;grid-template-columns:minmax(0,1fr) 54px;padding:0;container-type:inline-size}

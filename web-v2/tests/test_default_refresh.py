@@ -37,13 +37,13 @@ class DefaultRefresh(unittest.TestCase):
         self.assertFalse(week("2026-09-30", "2026-10-01"))
         self.assertFalse(week("2020-12-31", "2021-01-01"))
 
-    def test_existing_positions_earn_next_close_and_later_mark_never_seeds_history(self):
+    def test_weekly_execution_ignores_prices_after_the_last_factor_session(self):
         days = np.array(["2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04"])
         ledger = pd.DataFrame(dict(permno=[1, 2], strict=[True]*2, REIT_sensitivity_pool=[True]*2,
                                    identity_block=[False]*2, chosen_symbol=["A", "B"]))
         account = dict(tickers=["A", "B"], rows=[[days[0], 1., [[0, 1.]], False, 0.]],
                        valuation={"date": days[-1], "cash": 99_000_000})
-        daily = np.array([[0, 0], [.1, -.5], [0, .2], [0, -.2]])
+        daily = np.array([[0, 0], [.1, -.5], [0, .2], [np.nan, np.nan]])
         extend = refresh["continue_account"]
         with patch.dict(extend.__globals__, estimate=lambda *args: (np.array([0., 1.]), 50)):
             orders = extend(account, days, daily, ledger, {}, pd.DataFrame({"RF": [0.]}), days[2])
@@ -52,7 +52,7 @@ class DefaultRefresh(unittest.TestCase):
         self.assertAlmostEqual(account["rows"][1][4], fee)
         self.assertAlmostEqual(account["rows"][-1][1], 1.1*(1-fee)*1.2)
         self.assertEqual(account["rows"][-1][0], days[2])
-        self.assertAlmostEqual(account["valuation"]["positions"][0][1], 1.1*(1-fee)*1.2*.8*1e6, places=5)
+        self.assertEqual(set(account), {"tickers", "rows"})
 
     def test_cash_event_has_one_terminal_return_and_no_repeat_or_fake_sale(self):
         advance = refresh["advance"]

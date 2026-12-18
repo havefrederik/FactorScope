@@ -75,15 +75,20 @@ async function renderComponent(name,props){
   }finally{await rm(dir,{recursive:true,force:true});}
 }
 
-test("A missing stock never replaces the holdings, price, factor or model dates",async()=>{
-  const payload={missingHoldings:["TECH"],series:{SPY:{exchange:"Uploaded"}},priceThrough:"2026-11-16",academicFactors:{through:"2026-10-30"}};
-  const html=await renderComponent("data-dates",{payload,holdingsDate:"2026-09-30",statistical:true,modelDate:"2026-09-25"});
-  assert.match(html,/Uploaded adjusted SPY/);
-  assert.match(html,/Statistical model/);
-  for(const date of ["2026-09-30","2026-11-16","2026-10-30","2026-09-25"])assert.ok(html.includes(date));
-  const snapshot=await renderComponent("data-dates",{payload,snapshot:true,modelDate:"2026-09-30"});
-  assert.match(snapshot,/Undated/);
-  assert.match(snapshot,/Risk cutoff/);
+test("Only the effective model date appears in the header, including earlier snapshots",async()=>{
+  const current=await renderComponent("data-dates",{modelDate:"2026-10-30"});
+  assert.match(current,/Model through/);
+  assert.match(current,/>2026-10-30</);
+  assert.equal(current.match(/<time /g)?.length,1);
+  assert.doesNotMatch(current,/Prices|Holdings|French factors|Risk cutoff/);
+  const statistical=await renderComponent("data-dates",{statistical:true,modelDate:"2026-09-25"});
+  assert.match(statistical,/Statistical model through/);
+  assert.match(statistical,/>2026-09-25</);
+  for(const flag of ["failed","loading"]){
+    const status=await renderComponent("data-dates",{[flag]:true,modelDate:"2026-09-30"});
+    assert.doesNotMatch(status,/2026-09-30/);
+    assert.match(status,flag==="failed"?/Data unavailable/:/Loading/);
+  }
 });
 
 test("Proposal shows fixed targets, binding constraints, covered risk and two-sided execution cost",async()=>{

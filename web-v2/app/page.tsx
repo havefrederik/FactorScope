@@ -18,7 +18,7 @@ import { parseForecastBook, parseHoldingsBundle, parsePrices, withUploadedPrices
 import { priceUniverse, normalizeYahooSymbol } from "@/lib/market-data-request";
 import CsvUploadDialog from "./csv-upload-dialog";
 import diversificationSeed from "@/lib/diversification-roster.json";
-import {completedPriceDate,diversificationName,latestValuation,researchPortfolio,type PortfolioValuation,type ResearchAccount} from "@/lib/diversification-portfolio";
+import {diversificationName,researchPortfolio,type ResearchAccount} from "@/lib/diversification-portfolio";
 import {aiPortfolioSeed} from "@/lib/ai-portfolio";
 import CovarianceForecastView from "./covariance-forecast";
 import { PublishedFundContext, PublishedFundHoldings } from "./published-fund";
@@ -546,7 +546,6 @@ export default function Home() {
   const isResearch=portfolioSource==="demo"&&demoKey==="diversification";
   const [routeReady,setRouteReady]=useState(false);
   const [account,setAccount]=useState<ResearchAccount|null>(null);
-  const [valuation,setValuation]=useState<PortfolioValuation|null>(null);
   const isExample=portfolioSource==="demo"&&demoKey==="example";
   const isAI=portfolioSource==="demo"&&demoKey==="ai";
   const isReadOnlyPortfolio=isArchivedPortfolio||isExample||isAI||isResearch;
@@ -647,11 +646,9 @@ export default function Home() {
       const cutoff=research?.rows.at(-1)?.[0];
       if(isResearch && !cutoff)throw new Error("Missing Default Portfolio history.");
       const market=withUploadedPrices(rawPayload,uploadedPrices,universe);
-      const completed=research ? completedPriceDate(market) : undefined;
-      const payload = withPublishedFactors(completed ? {...market,priceThrough:completed} : market,published,cutoff);
+      const payload = withPublishedFactors(market,published,cutoff);
       const availableEnd = payload.asOf || "";
       setAccount(research);
-      setValuation(research ? latestValuation(research,rawPayload,completed) : null);
       const availableStart = payload.factorStartDate || payload.series.SPY?.points[0]?.date || "";
       const defaultStartDate = new Date(`${availableEnd}T00:00:00Z`);
       defaultStartDate.setUTCFullYear(defaultStartDate.getUTCFullYear() - 3);
@@ -787,7 +784,7 @@ export default function Home() {
   const modelDate=isStatisticalView?statisticalDate:noticeForecast?.asOf??covarianceForecast?.asOf??alignedDate;
   const displayedViewCopy:[string,string]=isStatisticalView?["Statistical factor exposure","Understand your portfolio’s statistical factor relationships and sources of risk."]:isCovarianceView?["Risk & correlation forecast","Inspect forecast volatility and correlations."]:viewCopy[view];
 
-  const exampleWorkspace=loading||isResearch&&!account&&!dataError||isAI&&!aiMetadata&&!aiCoverageError?<DataLoading/>:marketData&&overviewData&&overviewSnapshot?<ExamplePortfolio valuation={isResearch?valuation:null} stockNames={overviewStockNames} riskSummary={overviewRiskSummary} key={demoKey} portfolioName={portfolioName} fixedCosts={isResearch} isAI={isAI} sectors={isResearch?Object.fromEntries(diversificationSeed.map(h=>[h.ticker,h.sector])):isAI?Object.fromEntries(aiPortfolioSeed.map(h=>[h.ticker,h.sector])):exampleSectors} payload={marketData} example={overviewData} firstMonth={exampleMonth} setFirstMonth={month=>{setExampleFirstMonth(month);setAnalysisStart(`${month}-01`);setAnalysisEnd(availableEndDate)}} cost={executionCostBps} setCost={setExecutionCostBps} selectedDate={overviewSnapshot.date} setSelectedDate={setAnalysisEnd} onSelectTicker={setDrilldownTicker} renderDecomposition={d=><DecompositionChart decomposition={d}/>}/>:<section className="data-state"><div><strong>{dataError||aiCoverageError?"Portfolio data unavailable":isAI?"No shared price history in this range":"No complete months in this range"}</strong><p>{(dataError||aiCoverageError||aiResult.error)||"Choose the default period to restore portfolio history."}</p><button onClick={()=>{setExampleFirstMonth("");setAnalysisEnd(availableEndDate);if(aiCoverageError)setAiCoverageRetry(n=>n+1);if(dataError)void loadMarketData();}}>Restore portfolio</button></div></section>;
+  const exampleWorkspace=loading||isResearch&&!account&&!dataError||isAI&&!aiMetadata&&!aiCoverageError?<DataLoading/>:marketData&&overviewData&&overviewSnapshot?<ExamplePortfolio stockNames={overviewStockNames} riskSummary={overviewRiskSummary} key={demoKey} portfolioName={portfolioName} fixedCosts={isResearch} isAI={isAI} sectors={isResearch?Object.fromEntries(diversificationSeed.map(h=>[h.ticker,h.sector])):isAI?Object.fromEntries(aiPortfolioSeed.map(h=>[h.ticker,h.sector])):exampleSectors} payload={marketData} example={overviewData} firstMonth={exampleMonth} setFirstMonth={month=>{setExampleFirstMonth(month);setAnalysisStart(`${month}-01`);setAnalysisEnd(availableEndDate)}} cost={executionCostBps} setCost={setExecutionCostBps} selectedDate={overviewSnapshot.date} setSelectedDate={setAnalysisEnd} onSelectTicker={setDrilldownTicker} renderDecomposition={d=><DecompositionChart decomposition={d}/>}/>:<section className="data-state"><div><strong>{dataError||aiCoverageError?"Portfolio data unavailable":isAI?"No shared price history in this range":"No complete months in this range"}</strong><p>{(dataError||aiCoverageError||aiResult.error)||"Choose the default period to restore portfolio history."}</p><button onClick={()=>{setExampleFirstMonth("");setAnalysisEnd(availableEndDate);if(aiCoverageError)setAiCoverageRetry(n=>n+1);if(dataError)void loadMarketData();}}>Restore portfolio</button></div></section>;
 
   return (
     <main className="app-shell">
@@ -800,8 +797,7 @@ export default function Home() {
           <button onClick={()=>setView("Methodology")} aria-current={primarySection==="About"?"page":undefined} className={primarySection==="About"?"active":""}>About</button>
         </nav>
         {isArchivedPortfolio?<div>Published archive · through 2026-04-27</div>:
-          <DataDates payload={marketData} holdingsDate={overviewSnapshot?.date} modelDate={modelDate}
-            statistical={isStatisticalView} snapshot={portfolioSource==="uploaded"} loading={loading} failed={!!dataError}/>}
+          <DataDates modelDate={modelDate} statistical={isStatisticalView} loading={loading} failed={!!dataError}/>}
       </header>
 
       <section className="portfolio-toolbar" aria-label="Current portfolio">

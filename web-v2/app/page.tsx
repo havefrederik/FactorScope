@@ -39,14 +39,15 @@ import StrategyWorkspace, { type StrategySettings, type StrategyWorkspaceProps }
 import BenchmarkMonitor from "./benchmark-monitor";
 import HistoryTestComparison from "./history-test-comparison";
 import {historyRunStorage,readHindsightRuns,type HindsightRun} from "@/lib/hindsight-runs";
-import PortfolioComparisonWorkspace, {type ComparisonView} from "./portfolio-comparison";
+import {createPortfolio,readPortfolios,savePortfolio,removePortfolio,portfolioStorageKey,type SavedPortfolio} from "@/lib/saved-portfolios";
+import PortfolioComparisonWorkspace, {type ComparisonDraft} from "./portfolio-comparison";
 import FactorExposureChart from "./factor-exposure-chart";
 import { buildExamplePortfolio, exampleHoldingsSnapshot } from "@/lib/example-portfolio";
 import { publishedMarketNeutralFund } from "@/lib/published-fund";
 import { averagePairwiseCorrelation, buildAnalytics, buildCovarianceForecast, buildFactorModel, buildPortfolioDecomposition, buildRiskTargetSnapshot, buildRiskTargetStrategy, buildSecurityDrilldown,  pairwiseCorrelationAnalysis, rollingAveragePairwiseCorrelation, rollingPairwiseCorrelation, type CovarianceForecastAnalytics, type FactorAnalytics, type FactorModelAnalytics, type MarketPayload, type PairwiseCorrelationDetail, type PortfolioAnalytics, type RiskTargetSnapshot, type RollingCorrelationPoint, type SecurityDrilldownAnalytics, type StrategyBacktestAnalytics, type StrategyRebalanceFrequency } from "@/lib/analytics";
 
 type Holding = { ticker: string; name: string; sector: string; value: number; beta: number; vol: number; risk: number };
-type View = "Historical replay" | "Benchmarks" | "Hedge Support" | "Overview" | "Compare" | "Optimizer" | "Strategy Analysis" | "Risk Analysis" | "Security Analysis" | "Performance" | "Scenario Lab" | "Methodology";
+type View = "Historical replay" | "Benchmarks" | "Hedge Support" | "Overview" | "What-if analysis" | "Test results" | "Optimizer" | "Strategy Analysis" | "Risk Analysis" | "Security Analysis" | "Performance" | "Scenario Lab" | "Methodology";
 type DemoKey = "diversification" | "ai" | "equity" | "published-market-neutral" | "published-dow" | "example";
 
 const equitySeed: Holding[] = [
@@ -497,6 +498,7 @@ function StrategyAnalysis(props: StrategyWorkspaceProps) {
 
 export default function Home() {
   const [view, setCurrentView] = useState<View>("Overview");
+  const [keepSetup,setKeepSetup]=useState(false);
   // A workspace selection persists between tabs. Only an explicit ticker click opens a dialog.
   const [workspaceTicker, setWorkspaceTicker] = useState<string | null>(null);
   const [drilldownTicker, setDrilldownTicker] = useState<string | null>(null);
@@ -504,6 +506,7 @@ export default function Home() {
     if (next !== "Methodology" && window.location.hash.startsWith("#about-")) {
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     }
+    if(next==="Optimizer")setKeepSetup(true);
     setDrilldownTicker(null);
     setCurrentView(next);
   }, []);
@@ -567,7 +570,76 @@ export default function Home() {
   const [dataError, setDataError] = useState<string | null>(null);
   const [dataErrorKind, setDataErrorKind] = useState<"request" | "connection">("connection");
   const [portfolioError,setPortfolioError]=useState<string|null>(null);
-  const [portfolioSource,setPortfolioSource]=useState<"demo"|"uploaded">("demo");
+  const [portfolioSource,setPortfolioSource]=useState<"demo"|"uploaded"|"saved">("demo");
+  const [savedPortfolios,setSavedPortfolios]=useState<SavedPortfolio[]>([]);
+  const [activeSaved,setActiveSaved]=useState<SavedPortfolio|null>(null);
+  const [workingCopy,setWorkingCopy]=useState<{name:string;holdings:Holding[];baseline:Holding[];start:string;end:string}|null>(null);
+  const [draft,setDraft]=useState<ComparisonDraft>();
+  useEffect(()=>{
+    function refresh(){
+      try {setSavedPortfolios(readPortfolios(window.localStorage));}
+      catch { /* Storage can be disabled. Saving will report the issue without overwriting existing data. */ }
+    }
+    function sync(event:StorageEvent){if(event.key===portfolioStorageKey||event.key===null)refresh();}
+    refresh();
+    window.addEventListener("storage",sync);
+    return ()=>window.removeEventListener("storage",sync);
+  },[]);
+  function saveNewPortfolio(name:string,weights:Record<string,number>,details:Pick<SavedPortfolio,"asOf"|"method"|"proposalRisk">,covered:string[]){
+    const item=createPortfolio({name,id:crypto.randomUUID(),source:portfolioName,...details},holdings,weights,covered);
+    try {
+      const updated=savePortfolio(window.localStorage,item,[portfolioName,workingCopy?.name??""]);
+      setSavedPortfolios(updated);
+      return item;
+    } catch (error) {
+      if(error instanceof DOMException||error instanceof SyntaxError)
+        throw Error("Could not save this portfolio. Check available storage and browser permissions.");
+      throw error;
+    }
+  }
+  function rememberWorkingCopy(){
+    setKeepSetup(false);
+    if(portfolioSource==="uploaded"){
+      setWorkingCopy({name:portfolioName,holdings:customHoldings,baseline:baselineHoldings,start:requestedStart,end:requestedEnd});
+    }
+    setActiveSaved(null);
+    setHistoryTestOpen(false);
+  }
+  function openPortfolio(item:SavedPortfolio|null){
+    if(!item&&!workingCopy)return;
+    rememberWorkingCopy();
+    const url=new URL(window.location.href);
+    url.searchParams.delete("portfolio");
+    window.history.replaceState(window.history.state,"",url);
+    const positions=item?item.holdings.map(h=>({...h,beta:0,vol:0,risk:0})):workingCopy!.holdings;
+    setActiveSaved(item);
+    setPortfolioName(item?item.name:workingCopy!.name);
+    setHoldings(positions);
+    setBaselineHoldings(item?positions:workingCopy!.baseline);
+    setPortfolioSource(item?"saved":"uploaded");
+    setAnalysisStart(item?"":workingCopy!.start);
+    setAnalysisEnd(item?item.asOf:workingCopy!.end);
+    setPortfolioError(null);
+    setEditing(false);
+    setWorkspaceTicker(null);
+    setView("Overview");
+  }
+  function deleteSelected(){
+    if(!activeSaved||!window.confirm("Delete “"+activeSaved.name+"” from this browser?"))return;
+    try {
+      setSavedPortfolios(removePortfolio(window.localStorage,activeSaved.id));
+      loadDemo("diversification");
+      setView("Overview");
+    } catch {setPortfolioError("Could not delete the portfolio. Check your browser storage.");}
+  }
+  function choosePortfolio(id:string){
+    if(id==="uploaded")openPortfolio(null);
+    else if(id==="diversification"||id==="ai"||id==="example")loadDemo(id);
+    else {
+      const item=savedPortfolios.find(p=>p.id===id);
+      if(item)openPortfolio(item);
+    }
+  }
   const [portfolioName,setPortfolioName]=useState(diversificationName);
   const [optimizerProposal,setOptimizerProposal]=useState<{weights:Record<string,number>;snapshot:ConstructionSnapshot;signature:string;id:number}|null>(null);
   const [addingSecurity,setAddingSecurity]=useState(false);
@@ -598,7 +670,7 @@ export default function Home() {
   const [valuation,setValuation]=useState<PortfolioValuation|null>(null);
   const isExample=portfolioSource==="demo"&&demoKey==="example";
   const isAI=portfolioSource==="demo"&&demoKey==="ai";
-  const isReadOnlyPortfolio=isArchivedPortfolio||isExample||isAI||isResearch;
+  const isReadOnlyPortfolio=portfolioSource==="saved"||isArchivedPortfolio||isExample||isAI||isResearch;
   const defaultExampleMonth=marketData?.asOf?`${Number(marketData.asOf.slice(0,4))-3}-${marketData.asOf.slice(5,7)}`:"";
   const exampleMonth=exampleFirstMonth||(isResearch?"2022-11":isAI?aiMetadata?.aiCoverage?.[0]?.date.slice(0,7)??"":defaultExampleMonth);
   const exampleData=useMemo(()=>marketData&&isExample&&exampleMonth?buildExamplePortfolio(marketData,exampleUniverse,`${exampleMonth}-01`,marketData.asOf??"",executionCostBps):null,[marketData,isExample,exampleMonth,executionCostBps]);
@@ -639,18 +711,29 @@ export default function Home() {
   const deferredStrategyConfig=useDeferredValue(appliedStrategyConfig);
   const [testRuns,setTestRuns]=useState<HindsightRun[]>([]);
   const [selectedTest,setSelectedTest]=useState("");
-  const [comparisonView,setComparisonView]=useState<ComparisonView>("Allocation & forecast");
   useEffect(()=>{try {setTestRuns(readHindsightRuns(localStorage.getItem(historyRunStorage)));} catch {}},[]);
-  function updateTestRuns(next:HindsightRun[]){setTestRuns(next);setSelectedTest(next.at(-1)?.id??"");setComparisonView("Strategy tests");}
-  function reviewTest(id:string){setSelectedTest(id);setComparisonView("Strategy tests");setView("Compare");}
+  function updateTestRuns(next:HindsightRun[]){
+    setTestRuns(next);
+    const latest=next.at(-1);
+    if(!latest)return;
+    setSelectedTest(latest.id);
+    if(view==="Optimizer")setEditing(false);
+    setCurrentView(active=>active==="Optimizer"?"Test results":active);
+  }
+  function reviewTest(id:string){setEditing(false);setSelectedTest(id);setView("Test results");}
   const [historyTestOpen,setHistoryTestOpen]=useState(false);
-  const comparisonActive=view==="Compare"||view==="Historical replay";
-  const optimizerWorkspaceActive=["Optimizer","Compare","Historical replay","Hedge Support","Strategy Analysis","Scenario Lab"].includes(view);
+  const comparisonActive=view==="What-if analysis"||view==="Historical replay";
+  const optimizerWorkspaceActive=keepSetup||["Optimizer","Test results","What-if analysis","Historical replay","Hedge Support","Strategy Analysis","Scenario Lab"].includes(view);
   const matrixView=view==="Risk Analysis"&&riskTab==="Risk & Correlation Forecast";
   const positionView=view==="Risk Analysis"&&riskTab==="Positions";
   const needsRisk=!isPublishedFund&&!isArchivedPortfolio&&(view==="Overview"||matrixView||positionView||view==="Security Analysis"||!!drilldownTicker||optimizerWorkspaceActive);
-  const includeCandidates=view==="Optimizer"||comparisonActive;
+  const includeCandidates=view==="Optimizer"||view==="Test results"||comparisonActive;
   const riskAsOf=overviewSnapshot?.date||analysisEnd||marketData?.asOf||undefined;
+  const bookKey=JSON.stringify([demoKey,portfolioSource,portfolioName,activeSaved?.id,riskAsOf,holdings.map(h=>[h.ticker,h.value,h.sector])]);
+  useEffect(()=>{
+    setOptimizerProposal(null);
+    setDraft(undefined);
+  },[bookKey,marketData,forecastBook]);
   const overviewRisk=useMemo(()=>{
     if(!needsRisk||!marketData||!(total>0))return {forecast:null,error:""};
     try{return {forecast:defaultRiskForecast(marketData,holdings,riskAsOf,includeCandidates,defaultForecastOptions,matrixView),error:""};}
@@ -712,7 +795,8 @@ export default function Home() {
       setAccount(research);
       setValuation(research ? latestValuation(research,rawPayload,completed) : null);
       const availableStart = payload.factorStartDate || payload.series.SPY?.points[0]?.date || "";
-      const defaultStartDate = new Date(`${availableEnd}T00:00:00Z`);
+      const periodEnd = activeSaved && activeSaved.asOf < availableEnd ? activeSaved.asOf : availableEnd;
+      const defaultStartDate = new Date(periodEnd+"T00:00:00Z");
       defaultStartDate.setUTCFullYear(defaultStartDate.getUTCFullYear() - 3);
       const defaultStart = defaultStartDate.toISOString().slice(0,10);
       setAnalysisEnd((current) => current && current <= availableEnd ? current : availableEnd);
@@ -724,7 +808,7 @@ export default function Home() {
       if(error instanceof DataRequestError&&error.status!==null)setDataErrorKind(error.status>=400&&error.status<500&&error.status!==408&&error.status!==429?"request":"connection");
       setDataError(error instanceof Error ? error.message : "Unable to load Yahoo Finance data.");
     } finally { if(request===marketRequest.current)setLoading(false); }
-  }, [tickerKey,isArchivedPortfolio,isExample,isResearch,routeReady,uploadedPrices]);
+  }, [tickerKey,isArchivedPortfolio,isExample,isResearch,routeReady,uploadedPrices,activeSaved]);
 
   // Synchronize the current ticker set with the external market-data service.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -762,7 +846,7 @@ export default function Home() {
   function remove(ticker: string) { if(ticker==="CASH")return;setHoldings(items=>{const removed=items.find(item=>item.ticker===ticker)?.value??0;const remaining=items.filter(item=>item.ticker!==ticker);return remaining.some(item=>item.ticker==="CASH")?remaining.map(item=>item.ticker==="CASH"?{...item,value:item.value+removed}:item):[...remaining,{ticker:"CASH",name:"Cash (residual)",sector:"Cash",value:removed,beta:0,vol:0,risk:0}]}); }
   function addSecurity(rawTicker:string) {const ticker=rawTicker.trim().toUpperCase();if(!/^[A-Z][A-Z0-9.-]{0,9}$/.test(ticker)){setPortfolioError("Enter a valid US ticker symbol.");return}if(holdings.some(item=>item.ticker===ticker)){setPortfolioError(`${ticker} is already in the portfolio.`);return}const match=stockCatalog.find(item=>item[0]===ticker);const added:Holding={ticker,name:match?.[1]??ticker,sector:match?.[2]??"Unclassified",value:0,beta:1,vol:25,risk:2};setHoldings(items=>[...items.filter(item=>item.ticker!=="CASH"),added,...items.filter(item=>item.ticker==="CASH")]);setAddingSecurity(false);setSecuritySearch("");setPortfolioError(null)}
   function saveBaseline(){setBaselineHoldings(holdings.map(item=>({...item})));}
-  function loadDemo(key:DemoKey){const url=new URL(window.location.href);url.searchParams.set("portfolio",key);window.history.replaceState(null,"",url);setExampleFirstMonth("");setAnalysisEnd("");setAnalysisStart("");const next=key==="diversification"?diversificationSeed:key==="ai"?aiPortfolioSeed:key==="published-market-neutral"?publishedMarketNeutralSeed:key==="published-dow"?publishedDowSeed:key==="example"?exampleSeed:equitySeed;setDemoKey(key);setHoldings(next.map(item=>({...item})));setBaselineHoldings(next.map(item=>({...item})));setPortfolioSource("demo");setPortfolioName(key==="diversification"?diversificationName:key==="ai"?"AI Theme Portfolio":key==="published-market-neutral"?"AQR Equity Market Neutral":key==="published-dow"?"Published Dow Strategy":key==="example"?"US Equity · hindsight":"US Equity Portfolio");setPortfolioError(null);setWorkspaceTicker(null);setDrilldownTicker(null);setEditing(false)}
+  function loadDemo(key:DemoKey){rememberWorkingCopy();const url=new URL(window.location.href);url.searchParams.set("portfolio",key);window.history.replaceState(null,"",url);setExampleFirstMonth("");setAnalysisEnd("");setAnalysisStart("");const next=key==="diversification"?diversificationSeed:key==="ai"?aiPortfolioSeed:key==="published-market-neutral"?publishedMarketNeutralSeed:key==="published-dow"?publishedDowSeed:key==="example"?exampleSeed:equitySeed;setDemoKey(key);setHoldings(next.map(item=>({...item})));setBaselineHoldings(next.map(item=>({...item})));setPortfolioSource("demo");setPortfolioName(key==="diversification"?diversificationName:key==="ai"?"AI Theme Portfolio":key==="published-market-neutral"?"AQR Equity Market Neutral":key==="published-dow"?"Published Dow Strategy":key==="example"?"US Equity · hindsight":"US Equity Portfolio");setPortfolioError(null);setWorkspaceTicker(null);setDrilldownTicker(null);setEditing(false)}
   useEffect(()=>{const key=new URLSearchParams(window.location.search).get("portfolio");if(key==="ai"||key==="example")loadDemo(key);setRouteReady(true);},[]);
   function resetDemo(){loadDemo(demoKey)}
   async function upload(file: File, kind: CsvKind) {
@@ -793,6 +877,9 @@ export default function Home() {
     setOptimizerProposal(null);
     const portfolio = bundle.holdings.map(h => ({...h, beta: h.ticker === "CASH" ? 0 : 1, vol: 25, risk: 0}));
     setWorkspaceTicker(null);
+    setActiveSaved(null);
+    setWorkingCopy(null);
+    setKeepSetup(false);
     setHoldings(portfolio);
     setBaselineHoldings(portfolio.map(item => ({...item})));
     setEditing(true);
@@ -809,13 +896,14 @@ export default function Home() {
   const [benchmarkTest,setBenchmarkTest]=useState("");
   const [benchmarkVisited,setBenchmarkVisited]=useState(false);
   useEffect(()=>{if(view==="Benchmarks")setBenchmarkVisited(true);},[view]);
-  useEffect(()=>setBenchmarkTest(""),[demoKey,portfolioSource]);
+  useEffect(()=>setBenchmarkTest(""),[demoKey,portfolioSource,activeSaved]);
   const viewCopy: Record<View, [string, string]> = {
     "Historical replay": ["Historical replay","One allocation applied to past holdings."],
     "Benchmarks": ["Benchmarks", "Portfolio and strategy performance relative to a selected benchmark."],
     "Hedge Support": ["Hedge Support", "Compare individual ETF overlays and validate a dated hedge rule."],
     "Overview": ["See what is driving the portfolio", "Separate performance associated with market, style and sector factors from the idiosyncratic return that remains."],
-    "Compare": ["Portfolio comparison", "Compare your current allocation with an editable alternative across weights, risk, factors and historical performance."],
+    "What-if analysis": ["What-if analysis", "Current and proposed weights, forecast risk and exposures."],
+    "Test results": ["Test results", "Portfolio and tested strategy over the same dates."],
     "Optimizer": ["Portfolio optimizer", "Set an objective and constraints, inspect a proposed allocation, then compare its effects."],
     "Strategy Analysis": ["Risk Targeting", "Volatility and beta targets for long-only stocks and cash."],
     "Risk Analysis": ["Risk analysis", "Understand factor exposure, position-level risk and changing correlations in one workspace."],
@@ -827,7 +915,7 @@ export default function Home() {
   const isStatisticalView=view==="Risk Analysis"&&riskTab==="Statistical Model";
   const primarySection=view==="Methodology"?"About"
     :isStatisticalView||view==="Historical replay"||view==="Strategy Analysis"?"Research"
-    :view==="Compare"||view==="Optimizer"||view==="Hedge Support"||view==="Scenario Lab"?"Strategy Lab":"Portfolio & Risk";
+    :view==="What-if analysis"||view==="Test results"||view==="Optimizer"||view==="Hedge Support"||view==="Scenario Lab"?"Portfolio Construction":"Portfolio & Risk";
   const riskWorkspace=view==="Risk Analysis"&&!isStatisticalView&&riskTab!=="Positions";
   const portfolioRiskTab=view==="Performance"?"Events":view==="Security Analysis"?"Security"
     :view==="Risk Analysis"?(riskWorkspace?"Risk analysis":riskTab):view;
@@ -835,12 +923,8 @@ export default function Home() {
     if(tab==="Statistical Model"){setRiskTab(tab);setView("Risk Analysis");}
     else setView(tab==="Historical replay"?"Historical replay":"Strategy Analysis");
   }
-  function showComparison(next:ComparisonView){
-    if(next==="Historical replay"){setView("Historical replay");return;}
-    setComparisonView(next);setView("Compare");
-  }
-  const currentProposal=optimizerProposal?.signature===holdings.map(h=>`${h.ticker}:${h.value}`).join("|")?optimizerProposal:undefined;
-  const noticeForecast=view==="Optimizer"?optimizerBaseForecast:comparisonActive&&(view==="Historical replay"||comparisonView!=="Strategy tests")?(currentProposal?.snapshot.forecast??covarianceForecast):matrixView||positionView||view==="Security Analysis"||view==="Strategy Analysis"?covarianceForecast:null;
+  const currentProposal=optimizerProposal?.signature===bookKey?optimizerProposal:undefined;
+  const noticeForecast=view==="Optimizer"?optimizerBaseForecast:comparisonActive?(currentProposal?.snapshot.forecast??covarianceForecast):matrixView||positionView||view==="Security Analysis"||view==="Strategy Analysis"?covarianceForecast:null;
   const securityForecast=noticeForecast??covarianceForecast;
   const securityRisk=useMemo(()=>view==="Security Analysis"||drilldownTicker?positionForecast(holdings,total,securityForecast).rows.find(p=>p.holding.ticker===selectedTicker):undefined,[view,drilldownTicker,holdings,total,securityForecast,selectedTicker]);
   const isCovarianceView=view==="Risk Analysis"&&riskTab==="Risk & Correlation Forecast";
@@ -856,7 +940,7 @@ export default function Home() {
         <div className="brand"><span className="brandmark">F</span><span>FactorScope</span></div>
         <nav className="primary-navigation" aria-label="Primary navigation">
           <button onClick={()=>setView("Overview")} aria-current={primarySection==="Portfolio & Risk"?"page":undefined} className={primarySection==="Portfolio & Risk"?"active":""}>Portfolio &amp; Risk</button>
-          <button disabled={isArchivedPortfolio} onClick={()=>setView("Compare")} aria-current={primarySection==="Strategy Lab"?"page":undefined} className={primarySection==="Strategy Lab"?"active":""}>Strategy Lab</button>
+          <button disabled={isArchivedPortfolio} onClick={()=>{setHistoryTestOpen(false);setView("Optimizer")}} aria-current={primarySection==="Portfolio Construction"?"page":undefined} className={primarySection==="Portfolio Construction"?"active":""}>Portfolio Construction</button>
           <button disabled={isArchivedPortfolio} onClick={()=>openResearch("Statistical Model")} aria-current={primarySection==="Research"?"page":undefined} className={primarySection==="Research"?"active":""}>Research</button>
           <button onClick={()=>{setView("Methodology");window.scrollTo(0,0)}} aria-current={primarySection==="About"?"page":undefined} className={primarySection==="About"?"active":""}>About</button>
         </nav>
@@ -865,18 +949,34 @@ export default function Home() {
       </header>
 
       {primarySection !== "About" && <section className="portfolio-toolbar" aria-label="Current portfolio">
-        <label className="portfolio-switcher"><select aria-label="Choose portfolio" value={portfolioSource==="demo"?demoKey:"uploaded"} onChange={event=>event.target.value!=="uploaded"&&loadDemo(event.target.value as DemoKey)}><option value="diversification">{diversificationName}</option>{isExample&&<option value="example">US Equity · hindsight</option>}<option value="ai">AI Theme Portfolio</option>{portfolioSource==="uploaded"&&<option value="uploaded">Uploaded portfolio</option>}</select></label>
-        <div className="toolbar-dates">{(isCovarianceView||view==="Optimizer"||view==="Hedge Support")?<div className="date-control covariance-date-control"><span>{view==="Optimizer"?"Optimize as of":"Forecast as of"}</span><label><small>Date</small><input type="date" aria-label={view==="Optimizer"?"Optimization date":"Risk & correlation forecast date"} min={firstHoldingsDate} max={availableEndDate} value={analysisEnd} disabled={!availableEndDate} onChange={(event)=>setAnalysisEnd(event.target.value)} /></label></div>:!(view==="Overview"&&(isResearch||isAI||isExample))&&!isStatisticalView && !comparisonActive && view !== "Benchmarks" && !(view === "Performance" && performanceTab === "Event Analysis") && <div className="date-control"><span>Period</span><label><small>FROM</small><input type="date" aria-label="Analysis start date" min={firstHoldingsDate} max={analysisEnd || availableEndDate} value={analysisStart} disabled={!availableStartDate} onChange={(event)=>setAnalysisStart(event.target.value)} /></label><i>→</i><label><small>TO</small><input type="date" aria-label="Analysis end date" min={analysisStart>firstHoldingsDate?analysisStart:firstHoldingsDate} max={availableEndDate} value={analysisEnd} disabled={!availableEndDate} onChange={(event)=>setAnalysisEnd(event.target.value)} /></label></div>}</div>
+        <label className="portfolio-switcher">
+          <select aria-label="Choose portfolio" value={portfolioSource==="demo"?demoKey:activeSaved?.id??"uploaded"} onChange={event=>choosePortfolio(event.target.value)}>
+            <option value="diversification">{diversificationName}</option>
+            {isExample&&<option value="example">US Equity · hindsight</option>}
+            <option value="ai">AI Theme Portfolio</option>
+            {(portfolioSource==="uploaded"||workingCopy)&&<option value="uploaded">{portfolioSource==="uploaded"?portfolioName:workingCopy?.name}</option>}
+            {savedPortfolios.length>0&&<optgroup label="Saved portfolios">{savedPortfolios.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</optgroup>}
+            {activeSaved&&!savedPortfolios.some(p=>p.id===activeSaved.id)&&<option value={activeSaved.id}>{activeSaved.name} · deleted</option>}
+          </select>
+        </label>
+        <div className="toolbar-dates">{(isCovarianceView||view==="Optimizer"||view==="Hedge Support")?<div className="date-control covariance-date-control"><span>{view==="Optimizer"?"Optimize as of":"Forecast as of"}</span><label><small>Date</small><input type="date" aria-label={view==="Optimizer"?"Optimization date":"Risk & correlation forecast date"} min={firstHoldingsDate} max={availableEndDate} value={analysisEnd} disabled={!availableEndDate} onChange={(event)=>setAnalysisEnd(event.target.value)} /></label></div>:!(view==="Overview"&&(isResearch||isAI||isExample))&&!isStatisticalView && !comparisonActive && view !== "Test results" && view !== "Benchmarks" && !(view === "Performance" && performanceTab === "Event Analysis") && <div className="date-control"><span>Period</span><label><small>FROM</small><input type="date" aria-label="Analysis start date" min={firstHoldingsDate} max={analysisEnd || availableEndDate} value={analysisStart} disabled={!availableStartDate} onChange={(event)=>setAnalysisStart(event.target.value)} /></label><i>→</i><label><small>TO</small><input type="date" aria-label="Analysis end date" min={analysisStart>firstHoldingsDate?analysisStart:firstHoldingsDate} max={availableEndDate} value={analysisEnd} disabled={!availableEndDate} onChange={(event)=>setAnalysisEnd(event.target.value)} /></label></div>}</div>
         <strong className="toolbar-value">{money(isAI&&view==="Overview"&&overviewSnapshot?overviewSnapshot.nav:total)}</strong>
         <span className="toolbar-holdings">{(isAI&&view==="Overview"&&overviewSnapshot?overviewSnapshot.holdings:holdings).filter(h=>h.ticker!=="CASH"&&h.value!==0).length} positions · USD{hasShort?` · ${(grossExposure/Math.max(total,1)*100).toFixed(0)}% gross`:""}</span>
         <div className="portfolio-tools">
-          {primarySection==="Strategy Lab"&&<button onClick={()=>downloadHoldings(overviewData,holdings,portfolioName,analysisEnd)}>Export holdings ↓</button>}
-          {!isPublishedFund&&<button onClick={()=>{if(isReadOnlyPortfolio){setHoldings(holdings.map(h=>({...h})));setBaselineHoldings(holdings.map(h=>({...h})));setPortfolioSource("uploaded");setPortfolioName("My portfolio");setView("Optimizer");setEditing(true);}else setEditing(current=>!current);}}>{isReadOnlyPortfolio?"Customize portfolio":editing?"Close editor":"Edit portfolio"}</button>}
+          {primarySection==="Portfolio Construction"&&<button onClick={()=>downloadHoldings(overviewData,holdings,portfolioName,analysisEnd)}>Export holdings ↓</button>}
+          {!isPublishedFund&&<button onClick={()=>{if(isReadOnlyPortfolio){setActiveSaved(null);setHoldings(holdings.map(h=>({...h})));setBaselineHoldings(holdings.map(h=>({...h})));setPortfolioSource("uploaded");setPortfolioName("My portfolio");setView("Optimizer");setEditing(true);}else setEditing(current=>!current);}}>{isReadOnlyPortfolio?"Customize portfolio":editing?"Close editor":"Edit portfolio"}</button>}
           <button type="button" onClick={()=>openUpload("holdings")}><Icon name="upload"/>Upload CSV</button>
-          <button onClick={resetDemo}>Reset demo</button>
+          {activeSaved?<button onClick={deleteSelected}>Delete portfolio</button>:<button onClick={resetDemo}>Reset demo</button>}
         </div>
       </section>}
 
+      {activeSaved&&portfolioError&&view!=="Methodology"&&<p role="alert" className="saved-allocation-note">{portfolioError}</p>}
+      {activeSaved&&view==="Overview"&&<div className="saved-allocation-note">
+        <div>Allocation as of {activeSaved.asOf} · {activeSaved.source} · {activeSaved.method}</div>
+        {activeSaved.proposalRisk&&<div title={activeSaved.proposalRisk.model}>Proposal risk · {horizonLabel(activeSaved.proposalRisk.sessions)} · <b>{(100*activeSaved.proposalRisk.annualVolatility).toFixed(2)}% annualized</b>
+          {activeSaved.proposalRisk.grossCoverage!==null&&activeSaved.proposalRisk.grossCoverage<.99999&&<> · {(100*activeSaved.proposalRisk.grossCoverage).toFixed(1)}% covered</>}</div>}
+        <span>Hypothetical history</span><button onClick={()=>openMethodology("strategy")}>Methodology ↗</button>
+      </div>}
       {importNotice&&<div className="csv-import-status" role="status">{importNotice}<button aria-label="Dismiss upload status" onClick={()=>setImportNotice("")}>×</button></div>}
       <CsvUploadDialog initialKind={csvKind} loaded={{forecasts:forecastBook?.name,prices:uploadedPrices?.name}} onRemove={removeImport} open={csvUploadOpen} onClose={()=>setCsvUploadOpen(false)} onGuide={openCsvGuide} onUpload={upload}/>
 
@@ -898,10 +998,11 @@ export default function Home() {
             return <button role="tab" key={tab} aria-selected={active} tabIndex={active?0:-1} className={active?"active":""} onClick={()=>openResearch(tab)}>{tab}</button>
           })}
         </div>}
-        {primarySection==="Strategy Lab"&&<div className="section-tabs" role="tablist" aria-label="Strategy lab views">
-          {(["Compare","Optimizer","Hedge Support","Scenarios"] as const).map(tab=>{
+        {primarySection==="Portfolio Construction"&&<div className="section-tabs" role="tablist" aria-label="Portfolio construction views">
+          {(["Optimizer","What-if analysis","Hedge Support","Scenarios"] as const).map(tab=>{
             const target=tab==="Scenarios"?"Scenario Lab":tab;
-            return <button key={tab} role="tab" aria-selected={view===target} tabIndex={view===target?0:-1} className={view===target?"active":""} onClick={()=>setView(target)}>{tab}</button>
+            const selected=view===target||(tab==="Optimizer"&&view==="Test results");
+            return <button key={tab} role="tab" aria-selected={selected} tabIndex={selected?0:-1} className={selected?"active":""} onClick={()=>setView(target)}>{tab}</button>
           })}
         </div>}
         {isArchivedPortfolio&&primarySection!=="About"?<PublishedDowPortfolio/>:(isResearch||isExample||isAI)&&primarySection!=="About"&&(view==="Overview"||!overviewSnapshot)?exampleWorkspace:<>
@@ -913,7 +1014,7 @@ export default function Home() {
           </div>{hasShort?<><div className="allocation-summary exposure-summary"><span><b>LONG</b>{(longExposure/Math.max(total,1)*100).toFixed(1)}%</span><span><b>SHORT</b>{(shortExposure/Math.max(total,1)*100).toFixed(1)}%</span><span><b>GROSS</b>{(grossExposure/Math.max(total,1)*100).toFixed(1)}%</span><span><b>NET</b>{(invested/Math.max(total,1)*100).toFixed(1)}%</span><span><b>CASH / COLLATERAL</b>{money(total-invested)}</span></div><div className="cost-assumptions"><label><span>EXECUTION COST</span><input type="number" min="0" step="1" value={executionCostBps} onChange={event=>setExecutionCostBps(Math.max(0,Number(event.target.value)||0))}/><b>bps</b></label><label><span>SHORT BORROW</span><input type="number" min="0" step=".1" value={shortBorrowRate} onChange={event=>setShortBorrowRate(Math.max(0,Number(event.target.value)||0))}/><b>% p.a.</b></label></div></>:<div className="allocation-summary"><span><b>INVESTED</b>{(invested/Math.max(total,1)*100).toFixed(1)}%</span><span className={(total-invested)<0?"leveraged":""}><b>{(total-invested)<0?"BORROWED CASH":"CASH RESIDUAL"}</b>{money(total-invested)} · {((total-invested)/Math.max(total,1)*100).toFixed(1)}%</span></div>}<div className={`editor-foot ${portfolioError?"editor-error":""}`}>{portfolioError??(hasShort?"Positive values are long positions; negative values are shorts. Dollar or weight edits change only that security and cash/collateral. Costs are explicit assumptions, not embedded in Yahoo prices.":"Changing a security’s dollars or weight changes only that position and the cash residual. Other security weights remain untouched. Negative cash represents an over-allocated portfolio; normalize only when you choose to.")}</div>
         </div>}
 
-        {primarySection!=="About"&&<PortfolioDataNotice holdings={matrixView||positionView||view==="Security Analysis"||view==="Strategy Analysis"?holdings.filter(h=>h.value!==0):holdings} missingPrices={view==="Scenario Lab"||view==="Hedge Support"?[]:view==="Overview"&&overviewRisk.forecast?missingHoldings.filter(ticker=>overviewRisk.forecast!.tickers.includes(ticker)):missingHoldings} riskTickers={noticeForecast?.tickers} error={dataError} invalidRequest={dataErrorKind==="request"} onRetry={loadMarketData}/> }
+        {primarySection!=="About"&&<PortfolioDataNotice holdings={matrixView||positionView||view==="Security Analysis"||view==="Strategy Analysis"?holdings.filter(h=>h.value!==0):holdings} missingPrices={view==="Scenario Lab"||view==="Hedge Support"||view==="Test results"?[]:view==="Overview"&&overviewRisk.forecast?missingHoldings.filter(ticker=>overviewRisk.forecast!.tickers.includes(ticker)):missingHoldings} riskTickers={noticeForecast?.tickers} error={dataError} invalidRequest={dataErrorKind==="request"} onRetry={loadMarketData}/> }
         <div className={primarySection === "About" ? "page-head about-page-head" : "sr-only"}>
           <div className="page-heading-copy"><h1>{displayedViewCopy[0]}</h1>{primarySection!=="About"&&<p>{displayedViewCopy[1]}</p>}</div>
 
@@ -924,16 +1025,27 @@ export default function Home() {
 
         {isPublishedFund && <PublishedFundContext />}
         {primarySection!=="About" && loading && !analytics && <DataLoading />}
-        {primarySection!=="About" && !loading && !analytics && !dataError && !positionView && view!=="Security Analysis" && <DataUnavailable />}
+        {primarySection!=="About" && !loading && !analytics && !dataError && !positionView && !comparisonActive && view!=="Test results" && view!=="Optimizer" && view!=="Security Analysis" && <DataUnavailable />}
         {!loading && analytics && !factorModel && ((view === "Risk Analysis"&&riskTab==="Factors") || view === "Performance") && <FactorModelUnavailable />}
         {view === "Overview" && analytics && <Overview riskSummary={overviewRiskSummary} total={total} invested={invested} holdings={holdings} analytics={analytics} decomposition={portfolioDecomposition} onSelectTicker={setDrilldownTicker} executionCostBps={executionCostBps} shortBorrowRate={shortBorrowRate} publishedFund={isPublishedFund} />}
-        {comparisonActive && analytics && marketData && (!(isResearch||isAI||isExample)||overviewData) && <PortfolioComparisonWorkspace showCoverageNotice={false} comparisonView={view==="Historical replay"?"Historical replay":comparisonView} setComparisonView={showComparison} testPanel={<HistoryTestComparison runs={testRuns} selectedId={selectedTest} onSelect={setSelectedTest} onMonitorRun={id=>{setBenchmarkTest(id);setView("Benchmarks");}} reference={overviewData?.analytics??analytics} payload={marketData} renderChart={(dates,test,original,testName,originalName)=><PerformanceChart key={selectedTest+originalName} portfolio={test} benchmark={original} dates={dates} startDate={dates[0]} endDate={dates.at(-1)!} primaryLabel={testName} secondaryLabel={originalName} large definition="Growth of $1 from the first close of the test. The tested strategy includes its executed trades and configured costs."/>}/>} onHistoricalTest={()=>{setHistoryTestOpen(true);setView("Optimizer");}} onAdopt={weights=>{const stocks=holdings.filter(h=>h.ticker!=="CASH").map(h=>({...h,value:total*(weights[h.ticker]??0)}));setHoldings([...stocks,{ticker:"CASH",name:"Cash and collateral",sector:"Cash",value:total-stocks.reduce((s,h)=>s+h.value,0),beta:0,vol:0,risk:0}]);setPortfolioSource("uploaded");setPortfolioName("My portfolio");setView("Overview");}} key={`${demoKey}-${portfolioSource}-${optimizerProposal?.signature===holdings.map(h=>`${h.ticker}:${h.value}`).join("|")?optimizerProposal.id:"manual"}`} initialWeights={optimizerProposal?.signature===holdings.map(h=>`${h.ticker}:${h.value}`).join("|")?optimizerProposal.weights:undefined} constructionSnapshot={optimizerProposal?.signature===holdings.map(h=>`${h.ticker}:${h.value}`).join("|")?optimizerProposal.snapshot:undefined} holdings={holdings} savedHoldings={comparisonHoldings} payload={marketData} reference={overviewData?.analytics ?? analytics} baselineHistory={overviewData} historyMode={isResearch?"weekly":isAI?"daily":"monthly"} historyCostBps={isResearch?5:executionCostBps} onMethodology={()=>openMethodology("strategy")} forecast={covarianceForecast} onSelectTicker={setDrilldownTicker} renderPerformance={(current,alternative)=><PerformanceChart portfolio={current.curve} benchmark={alternative.curve} dates={current.dates} startDate={current.startDate} endDate={current.endDate} large primaryLabel="Portfolio history" secondaryLabel="Replayed sizing" definition="Growth of $1 using one set of sizing choices across past holdings. The optimizer is not rerun at historical dates. This is separate from a historical optimizer test."/>}/>}
-        {view === "Strategy Analysis" && marketData && (isPublishedFund?<section className="data-state"><div><strong>The fund’s allocation is managed by AQR</strong><p>Daily underlying weights are not available here. Risk Targeting controls cannot change the fund’s historical trades. Choose Default Portfolio to test an allocation rule.</p></div></section>:hasShort?<section className="data-state"><div><strong>Risk Targeting is long-only</strong><p>Choose Default Portfolio or remove short positions. Portfolios with short positions can still be analyzed in Portfolio &amp; Risk, Compare and Scenarios.</p></div></section>:<StrategyAnalysis onHistoricalTest={()=>{setHistoryTestOpen(true);setView("Optimizer");}} strategy={strategyAnalytics} snapshot={riskTargetSnapshot} isUpdating={strategyBacktestUpdating} total={total} frequency={strategyFrequency} setFrequency={setStrategyFrequency} targetVolatility={strategyTargetVolatility} setTargetVolatility={setStrategyTargetVolatility} targetBeta={strategyTargetBeta} setTargetBeta={setStrategyTargetBeta} maxPosition={strategyMaxPosition} setMaxPosition={setStrategyMaxPosition} applied={deferredStrategyConfig} hasPendingChanges={strategyHasPendingChanges} onRunBacktest={()=>setAppliedStrategyConfig({frequency:strategyFrequency,targetVolatility:strategyTargetVolatility,targetBeta:strategyTargetBeta,maxPosition:strategyMaxPosition})} onResetDraft={()=>{setStrategyFrequency(appliedStrategyConfig.frequency);setStrategyTargetVolatility(appliedStrategyConfig.targetVolatility);setStrategyTargetBeta(appliedStrategyConfig.targetBeta);setStrategyMaxPosition(appliedStrategyConfig.maxPosition)}} onSelectTicker={setDrilldownTicker} payload={marketData} startDate={analytics?.startDate??analysisStart} endDate={analytics?.endDate??analysisEnd} />)}
+        {view==="Test results"&&marketData&&<section className="compare-workspace" aria-label="Test results">
+          <div className="construction-controls"><button onClick={()=>{setHistoryTestOpen(true);setView("Optimizer")}}>← Back to test setup</button><button className="compare-method-link" onClick={()=>openMethodology("strategy")}>Methodology ↗</button></div>
+          <HistoryTestComparison runs={testRuns} selectedId={selectedTest} onSelect={setSelectedTest} onMonitorRun={id=>{setBenchmarkTest(id);setView("Benchmarks");}} reference={overviewData?.analytics??analytics} payload={marketData} renderChart={(dates,test,original,testName,originalName)=><PerformanceChart key={selectedTest+originalName} portfolio={test} benchmark={original} dates={dates} startDate={dates[0]} endDate={dates.at(-1)!} primaryLabel={testName} secondaryLabel={originalName} large definition="Growth of $1 from the first close of the test. The tested strategy includes its executed trades and configured costs."/>}/>
+        </section>}
+        {comparisonActive && marketData && (!(isResearch||isAI||isExample)||overviewData) && <PortfolioComparisonWorkspace
+          key={bookKey+(currentProposal?.id??"manual")} showCoverageNotice={false}
+          comparisonView={view==="Historical replay"?"Historical replay":"Allocation & forecast"}
+          setComparisonView={next=>setView(next==="Historical replay"?next:"What-if analysis")}
+          onOptimize={()=>{setHistoryTestOpen(false);setView("Optimizer")}} portfolioName={portfolioName}
+          savedPortfolios={savedPortfolios} onOpenPortfolio={openPortfolio} onSavePortfolio={saveNewPortfolio}
+          showBaseline={portfolioSource==="uploaded"} draft={draft} onDraftChange={setDraft}
+          initialWeights={currentProposal?.weights} constructionSnapshot={currentProposal?.snapshot}
+          holdings={holdings} savedHoldings={comparisonHoldings} payload={marketData} reference={overviewData?.analytics ?? analytics} baselineHistory={overviewData} historyMode={isResearch?"weekly":isAI?"daily":"monthly"} historyCostBps={isResearch?5:executionCostBps} onMethodology={()=>openMethodology("strategy")} forecast={covarianceForecast} onSelectTicker={setDrilldownTicker} renderPerformance={(current,alternative)=><PerformanceChart portfolio={current.curve} benchmark={alternative.curve} dates={current.dates} startDate={current.startDate} endDate={current.endDate} large primaryLabel="Portfolio history" secondaryLabel="Replayed sizing" definition="Growth of $1 using one set of sizing choices across past holdings. The optimizer is not rerun at historical dates. This is separate from a historical optimizer test."/>}/>}
+        {view === "Strategy Analysis" && marketData && (isPublishedFund?<section className="data-state"><div><strong>The fund’s allocation is managed by AQR</strong><p>Daily underlying weights are not available here. Risk Targeting controls cannot change the fund’s historical trades. Choose Default Portfolio to test an allocation rule.</p></div></section>:hasShort?<section className="data-state"><div><strong>Risk Targeting is long-only</strong><p>Choose Default Portfolio or remove short positions. Portfolios with short positions can still be analyzed in Portfolio &amp; Risk, What-if analysis and Scenarios.</p></div></section>:<StrategyAnalysis onHistoricalTest={()=>{setHistoryTestOpen(true);setView("Optimizer");}} strategy={strategyAnalytics} snapshot={riskTargetSnapshot} isUpdating={strategyBacktestUpdating} total={total} frequency={strategyFrequency} setFrequency={setStrategyFrequency} targetVolatility={strategyTargetVolatility} setTargetVolatility={setStrategyTargetVolatility} targetBeta={strategyTargetBeta} setTargetBeta={setStrategyTargetBeta} maxPosition={strategyMaxPosition} setMaxPosition={setStrategyMaxPosition} applied={deferredStrategyConfig} hasPendingChanges={strategyHasPendingChanges} onRunBacktest={()=>setAppliedStrategyConfig({frequency:strategyFrequency,targetVolatility:strategyTargetVolatility,targetBeta:strategyTargetBeta,maxPosition:strategyMaxPosition})} onResetDraft={()=>{setStrategyFrequency(appliedStrategyConfig.frequency);setStrategyTargetVolatility(appliedStrategyConfig.targetVolatility);setStrategyTargetBeta(appliedStrategyConfig.targetBeta);setStrategyMaxPosition(appliedStrategyConfig.maxPosition)}} onSelectTicker={setDrilldownTicker} payload={marketData} startDate={analytics?.startDate??analysisStart} endDate={analytics?.endDate??analysisEnd} />)}
         {view === "Security Analysis" && marketData && <SecurityAnalysisWorkspace holdings={holdings} selectedTicker={selectedTicker} onSelectTicker={setWorkspaceTicker} security={securityAnalytics} forecast={securityForecast} position={securityRisk} total={total} history={securityHistory} onMethodology={openSecurityMethodology} />}
         {benchmarkVisited && marketData && analytics && (!(isResearch||isAI||isExample)||overviewData||benchmarkTest) && <div hidden={view!=="Benchmarks"}><BenchmarkMonitor active={view==="Benchmarks"} payload={marketData} reference={overviewData?.analytics??analytics} history={overviewData} portfolioName={portfolioName} runs={testRuns} selectedId={benchmarkTest} onSelect={setBenchmarkTest}/></div>}
         {view === "Hedge Support" && marketData && <HedgeSupport payload={marketData} holdings={holdings} history={overviewData} asOf={riskAsOf??analysisEnd} onMethodology={()=>openMethodology("hedges")}/>}
-        {optimizerWorkspaceActive && marketData && <div hidden={view!=="Optimizer"}><PortfolioOptimizer showCoverageNotice={false} useResearchLimits={isResearch} runs={testRuns} onRunsChange={updateTestRuns} onReviewRun={reviewTest} portfolioName={portfolioName} forecastBook={forecastBook} onUploadForecasts={()=>openUpload("forecasts")} historyTestOpen={historyTestOpen} onHistoryTestOpenChange={setHistoryTestOpen} history={overviewData} referenceHistory={overviewData?.analytics??analytics} key={`${optimizerBaseForecast?.asOf}-${holdings.map(h=>`${h.ticker}:${h.value}`).join("|")}`} holdings={holdings} payload={marketData} forecast={optimizerBaseForecast} riskEstimator={optimizerRiskEstimator} setRiskEstimator={setOptimizerRiskEstimator} onAsOfChange={setAnalysisEnd} onSelectTicker={setDrilldownTicker} onApply={(weights,snapshot)=>{setComparisonView("Allocation & forecast");setOptimizerProposal({weights,snapshot,signature:holdings.map(h=>`${h.ticker}:${h.value}`).join("|"),id:Date.now()});setView("Compare");}}/></div>}
-        {isStatisticalView && <StatisticalModel key={demoKey+portfolioSource} historyMethod={isResearch?"weekly-diversification":"monthly-hindsight"} maxDate={alignedDate??""} historicalPortfolio={isResearch?researchData:isExample?exampleData:null} holdings={holdings} holdingsDate={overviewSnapshot?.date??"undated snapshot"} onModelDate={setStatisticalDate} portfolioName={portfolioName} isAI={isAI}/> }
+        {isStatisticalView && <StatisticalModel key={demoKey+portfolioSource+(activeSaved?.id??"")} historyMethod={isResearch?"weekly-diversification":"monthly-hindsight"} maxDate={alignedDate??""} historicalPortfolio={isResearch?researchData:isExample?exampleData:null} holdings={holdings} holdingsDate={overviewSnapshot?.date??"undated snapshot"} onModelDate={setStatisticalDate} portfolioName={portfolioName} isAI={isAI}/> }
         {positionView && marketData && <PositionRisk holdings={holdings} total={total} forecast={covarianceForecast} onSelectTicker={setDrilldownTicker}/>}
         {view === "Risk Analysis" && !positionView && !isStatisticalView && analytics && marketData && !(isPublishedFund&&(riskTab==="Risk & Correlation Forecast"||riskTab==="Correlations")) && <RiskWorkspace tab={riskTab} model={factorModel} total={total} holdings={holdings} analytics={analytics} payload={marketData} forecast={covarianceForecast} onSelectTicker={setDrilldownTicker} />}
         {view === "Risk Analysis" && isPublishedFund && (riskTab==="Risk & Correlation Forecast"||riskTab==="Correlations") && <section className="data-state"><div><strong>Underlying holdings history is unavailable</strong><p>The published demo provides the fund’s return series. A cross-security covariance or correlation matrix requires the underlying security universe and dated positions. Use Default Portfolio or an uploaded portfolio for these tools.</p></div></section>}
@@ -941,6 +1053,16 @@ export default function Home() {
         {view === "Scenario Lab" && marketData && <ScenarioLab forecast={covarianceForecast} mode={scenarioMode} setMode={setScenarioMode} market={marketShock} setMarket={setMarketShock} tech={techShock} setTech={setTechShock} total={total} holdings={holdings} payload={marketData} />}
         {view === "Methodology" && <AboutMethodology/>}
         </>}
+        {optimizerWorkspaceActive && marketData && (!(isResearch||isAI||isExample)||overviewSnapshot) && <div hidden={view!=="Optimizer"}><PortfolioOptimizer showCoverageNotice={false} useResearchLimits={isResearch} runs={testRuns} onRunsChange={updateTestRuns} onReviewRun={reviewTest} portfolioName={portfolioName} forecastBook={forecastBook} onUploadForecasts={()=>openUpload("forecasts")} historyTestOpen={historyTestOpen} onHistoryTestOpenChange={setHistoryTestOpen} history={overviewData} referenceHistory={overviewData?.analytics??analytics} key={bookKey} holdings={holdings} payload={marketData} forecast={optimizerBaseForecast} riskEstimator={optimizerRiskEstimator} setRiskEstimator={setOptimizerRiskEstimator} onAsOfChange={setAnalysisEnd} onSelectTicker={setDrilldownTicker}
+          onExecutionChange={executionBps=>setOptimizerProposal(prev=>prev?{...prev,snapshot:{...prev.snapshot,executionBps}}:null)}
+          onInvalidate={()=>{if(optimizerProposal){setOptimizerProposal(null);setDraft(undefined);}}}
+          onApply={(weights,snapshot)=>{
+            setDraft(undefined);
+            setOptimizerProposal({weights,snapshot,signature:bookKey,id:Date.now()});
+            setHistoryTestOpen(false);
+            setEditing(false);
+            setView("What-if analysis");
+          }}/></div>}
         <footer className="site-footer"><span>FactorScope</span><p>Daily US equity portfolio analytics</p></footer>
       </section>
       {view !== "Security Analysis" && drilldownTicker && selectedHolding && marketData && <SecurityDrilldown holding={selectedHolding} security={securityAnalytics} forecast={securityForecast} position={securityRisk} total={total} history={securityHistory} onMethodology={openSecurityMethodology} onClose={() => setDrilldownTicker(null)} />}

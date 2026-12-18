@@ -10,7 +10,7 @@ type Inputs = {
   selectedId: string;
   onSelect: (id: string) => void;
   onMonitorRun: (id: string) => void;
-  reference: PortfolioAnalytics;
+  reference: PortfolioAnalytics|null;
   payload: MarketPayload;
   renderChart: (dates: string[], test: number[], original: number[], testName: string, originalName: string) => ReactNode;
 };
@@ -22,7 +22,7 @@ export default function HistoryTestComparison({runs, selectedId, onSelect, onMon
   const peers = comparableRuns(runs, run.comparisonKey).filter(r => r.id !== run.id && r.sharpeBenchmark === run.sharpeBenchmark);
   const peer = peers.find(r => r.id === against);
   let baseline = run.baselineCurve;
-  if (!baseline && run.baselineSharpe != null && !run.portfolioName) {
+  if (reference && !baseline && run.baselineSharpe != null && !run.portfolioName) {
     const window = historyWindow(reference, run.start, run.end);
     if (window && window.dates.length === run.dates.length && window.dates.every((d,i) => d === run.dates[i])) {
       const sharpe = historicalSharpe(window.dates, window.dailyReturns, payload);
@@ -40,7 +40,7 @@ export default function HistoryTestComparison({runs, selectedId, onSelect, onMon
   ];
   const fmt = (v:number|null|undefined, percent:boolean, diff=false) => v==null ? "—" : (diff && v>0 ? "+" : "") + (v*(percent?100:1)).toFixed(2) + (percent ? (diff ? " pp" : "%") : "");
   return <>
-    <section className="panel compare-controls"><header className="panel-title"><h3>Historical strategy test</h3><span>{run.start} — {run.end} · {run.trades} executed rebalances{run.infeasibleDecisions ? ` · held at ${run.infeasibleDecisions} infeasible decisions` : ""}</span><button onClick={()=>onMonitorRun(run.id)}>View in Benchmarks →</button></header>
+    <section className="panel compare-controls"><header className="panel-title"><h3>Historical strategy test</h3><span>{run.start} — {run.end} · {run.trades} executed {run.trades===1?"rebalance":"rebalances"}{run.infeasibleDecisions ? ` · held at ${run.infeasibleDecisions} infeasible decisions` : ""}</span><button onClick={()=>onMonitorRun(run.id)}>View in Benchmarks →</button></header>
       <div className="optimizer-config-controls"><label>Tested strategy<select value={run.id} onChange={e=>{onSelect(e.target.value);setAgainst("");}}>{runs.slice().reverse().map(r=><option key={r.id} value={r.id}>{r.name} · {r.start} — {r.end}{r.portfolioName ? " · "+r.portfolioName : ""}</option>)}</select></label>
       <label>Compare with<select value={peer?.id??""} onChange={e=>setAgainst(e.target.value)}><option value="">{run.portfolioName??"Original portfolio"}</option>{peers.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></div>
       <p className="lab-note">{run.modelLabel} · {run.policy.interval} · {run.policy.costBps} bps execution cost</p>

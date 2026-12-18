@@ -264,7 +264,7 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0;
 }
 .workspace :is(.compare-toolbar, .optimizer-toolbar > div, .hindsight-run-actions) {gap: 7px}
-.workspace :is(.compare-toolbar, .compare-replay-controls, .optimizer-config-controls, .optimizer-toolbar,
+.workspace :is(.construction-controls, .compare-toolbar, .compare-replay-controls, .optimizer-config-controls, .optimizer-toolbar,
     .hindsight-run-actions, .historical-test-actions, .strategy-purpose-actions, .panel-actions, .compare-saved,
     .hedge-validation-controls, .lab-actions, .compare-save-controls, .csv-upload-help) button,
 .workspace :is(.compare-hindsight-link, .exposure-export, .forecast-history-link, .forecast-quality button:not(.segmented *)) {
@@ -274,8 +274,8 @@
 .workspace :is(.compare-toolbar, .optimizer-toolbar, .optimizer-config-controls, .lab-actions,
     .historical-test-actions, .hindsight-run-actions, .hedge-validation-controls) button:enabled:hover,
 .workspace :is(.compare-hindsight-link, .exposure-export, .forecast-history-link):hover {border-color: var(--muted)}
-.workspace .optimizer-toolbar:has(.optimizer-apply:disabled) .optimizer-solve:enabled,
-.workspace .optimizer-toolbar .optimizer-apply:enabled, .workspace .lab-actions .lab-run:enabled {
+.workspace .optimizer-toolbar .optimizer-solve:enabled,
+.workspace .construction-controls .save-portfolio:enabled, .workspace .lab-actions .lab-run:enabled {
   background: var(--cyan); color: #1b1d1b; border-color: var(--cyan); font-weight: 650;
 }
 .workspace .optimizer-toolbar button:disabled {background: transparent; opacity: .6}
@@ -479,11 +479,11 @@
   .portfolio-toolbar .portfolio-switcher select {width: 100%; font-size: 12px}
   .portfolio-toolbar .toolbar-value {font-size: 12.5px}
   .portfolio-toolbar .portfolio-tools {width: 100%; flex-wrap: wrap}
-  .app-shell[data-section="Strategy Lab"] .portfolio-tools {display: grid; grid-template-columns: 1fr 1fr}
+  .app-shell[data-section="Portfolio Construction"] .portfolio-tools {display: grid; grid-template-columns: 1fr 1fr}
   .workspace > .section-tabs {gap: 0; justify-content: space-between}
   .workspace > .section-tabs button {padding-inline: 2px; font-size: 11px}
   .workspace .optimizer-toolbar > div {width: 100%; display: grid; grid-template-columns: 1fr 1fr}
-  .workspace .optimizer-toolbar .optimizer-apply {grid-column: 1/-1}
+  .workspace .optimizer-toolbar button:nth-child(3).optimizer-solve {grid-column: 1/-1}
   .workspace .optimizer-toolbar button {font-size: 11px; padding: 6px 4px}
   .workspace .benchmark-metrics {gap: 12px}
   .workspace .benchmark-metrics strong {font-size: 19px}
@@ -502,3 +502,53 @@
   .toolbar-dates .date-control input {width: 100%; min-width: 0}
 }
 
+
+/* Portfolio construction */
+.construction-controls, .saved-allocation-note, .save-portfolio-form label {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0;
+  color: var(--muted); font-size: var(--measure);
+}
+.saved-allocation-note {
+  padding: 8px max(var(--gutter), calc((100% - 1900px) / 2 + var(--gutter)));
+  overflow-wrap: anywhere; border-bottom: 1px solid var(--stroke);
+}
+.saved-allocation-note span {color: var(--secondary); margin-left: auto}
+.saved-allocation-note button {font: inherit; background: none; border: 0; color: var(--focus)}
+.workspace .construction-controls button.compare-method-link {
+  color: var(--muted); background: transparent; padding-inline: 3px; border-color: transparent;
+}
+.workspace .construction-controls button:enabled:hover {border-color: var(--muted)}
+.workspace .construction-controls button:disabled {opacity: .55}
+.workspace .compare-controls .compare-context {overflow-wrap: anywhere; min-width: min(230px,100%); flex: 1 1 360px}
+.workspace .compare-controls .compare-context h2 {line-height: 1.4}
+.workspace .compare-controls .compare-options-row {justify-content: flex-start; gap: 7px 18px}
+.workspace .compare-controls .compare-options-row .construction-controls {margin-left: auto}
+.workspace .compare-toolbar select {max-width: min(260px,100%)}
+.workspace .compare-controls .compare-position-permissions {font-size: var(--measure); gap: 10px 15px}
+.workspace .save-portfolio-form {
+  border-top: 1px solid var(--border); padding: 10px var(--pad); background: var(--header); overflow-wrap: anywhere;
+}
+.workspace .save-portfolio-form input {width: min(240px,100%); min-height: 32px}
+.workspace .save-portfolio-form [role=alert] {color: #f3a5a5}
+@media (max-width: 720px) {
+  .workspace .compare-controls .compare-options-row .construction-controls {margin-left: 0}
+  .workspace .compare-controls .compare-toolbar, .workspace .save-portfolio-form label, .workspace .save-portfolio-form input {width: 100%}
+  .workspace .compare-controls .compare-toolbar select {max-width: 100%; min-width: 0}
+  .workspace .compare-controls .compare-context {flex-basis: 100%}
+  .topbar .primary-navigation button {white-space: normal; line-height: 1.25}
+}
+
+/* Keep both allocations and the change in view at phone widths. */
+@media (max-width: 720px) {
+  .workspace .compare-workspace :is(.risk-summary-comparison, .return-risk-result, .compare-summary) table {
+    min-width: 0; width: 100%; table-layout: fixed;
+  }
+  .workspace .compare-workspace :is(.risk-summary-comparison, .return-risk-result, .compare-summary) table :is(th,td) {
+    padding: 8px 4px; white-space: normal; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere;
+  }
+  .workspace .compare-workspace :is(.risk-summary-comparison, .return-risk-result, .compare-summary) table th:first-child {width: 32%; padding-left: 8px}
+  .workspace .compare-workspace :is(.risk-summary-comparison, .return-risk-result, .compare-summary) table thead th:last-child {width: 24%}
+  .workspace .compare-workspace :is(.risk-summary-comparison, .return-risk-result, .compare-summary) table :is(th,td):last-child {padding-right: 8px}
+  .workspace .compare-workspace :is(.risk-summary-comparison, .return-risk-result) table tbody tr:first-child td {font-size: clamp(12px, 3.5vw, 15px)}
+  .workspace .compare-workspace .risk-summary-comparison .risk-summary-table table td small {font-size: 9px; line-height: 1.4}
+}

@@ -7,6 +7,7 @@ export type ConstructionFactor = { name: string; group: string; values: number[]
 export type ConstructionSnapshot = {
   benchmark?:{id:BenchmarkId;label:string;risk:TrackingRisk;monthlyRisk?:TrackingRisk;monthlyCovariance?:number[][]};
   excludedHoldings?: ExcludedHolding[];
+  executionBps?: number;
   forecast: CovarianceForecastAnalytics;
   factors: ConstructionFactor[];
   expectedReturns: number[] | null;

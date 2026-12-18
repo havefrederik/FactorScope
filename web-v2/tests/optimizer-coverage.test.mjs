@@ -107,13 +107,17 @@ test('optimizer and comparison render covered stocks, an explicit warning and us
     const duplicate=renderToStaticMarkup(React.createElement(components['portfolio-optimizer'],{...props,holdings:[...holdings,holdings[0]]}));
     assert.match(duplicate,/Combine duplicate ticker/);
     const reference={startDate:dates[0],endDate:dates.at(-1),dates,positions:tickers.map(ticker=>({ticker,beta:1}))};
-    const html=renderToStaticMarkup(React.createElement(components['portfolio-comparison'],{comparisonView:'Allocation & forecast',setComparisonView:noop,testPanel:null,initialWeights:{AAA:.6,BBB:.2},constructionSnapshot:{forecast,factors:[],expectedReturns:null,objective:'Minimum volatility',returnAssumption:null},holdings,savedHoldings:holdings,payload,reference,onSelectTicker:noop,renderPerformance:noop}));
+    const html=renderToStaticMarkup(React.createElement(components['portfolio-comparison'],{comparisonView:'Allocation & forecast',setComparisonView:noop,portfolioName:'Original',initialWeights:{AAA:.6,BBB:.2},constructionSnapshot:{forecast,factors:[],expectedReturns:null,objective:'Minimum volatility',returnAssumption:null},holdings,savedHoldings:holdings,payload,reference,onSelectTicker:noop,renderPerformance:noop}));
     assert.match(html,/Partial coverage/);assert.match(html,/TECH.*\$15 net value/);
-    assert.match(html,/aria-label="AAA alternative weight"/);assert.doesNotMatch(html,/aria-label="TECH alternative weight"|Risk data does not cover every asset/);
+    assert.match(html,/Original → Optimizer proposal/);
+    assert.match(html,/Save as new portfolio/);
+    assert.match(html,/Minimum volatility/);
+    assert.doesNotMatch(html,/Use alternative as portfolio|Save comparison/);
+    assert.match(html,/aria-label="AAA proposed weight"/);assert.doesNotMatch(html,/aria-label="TECH proposed weight"|Risk data does not cover every asset/);
     assert.match(html,/<th>CASH<\/th><td>5.0%<\/td><td>5.0%<\/td>/);
     const combined=renderToStaticMarkup(React.createElement(React.Fragment,null,
       React.createElement(DataNotice,noticeProps),
-      React.createElement(components['portfolio-comparison'],{showCoverageNotice:false,comparisonView:'Allocation & forecast',setComparisonView:noop,testPanel:null,holdings,savedHoldings:holdings,payload,forecast,reference,onSelectTicker:noop,renderPerformance:noop})));
+      React.createElement(components['portfolio-comparison'],{showCoverageNotice:false,comparisonView:'Allocation & forecast',setComparisonView:noop,portfolioName:'Original',holdings,savedHoldings:holdings,payload,forecast,reference,onSelectTicker:noop,renderPerformance:noop})));
     assert.equal((combined.match(/Partial coverage/g)||[]).length,1);assert.match(combined,/TECH.*\$15 net value/);
 
   }finally{await rm(directory,{recursive:true,force:true});}

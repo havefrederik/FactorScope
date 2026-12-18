@@ -23,6 +23,9 @@ test("objective summary reports the diversification ratio and expected Sharpe on
     const manual = render({ assumption: "My return forecasts", returns: [.06,.06], currentVol: .2, proposedVol: .15 });
     assert.match(manual, /Expected Sharpe/); assert.match(manual, /0\.300/); assert.match(manual, /0\.400/);
     assert.match(manual, /6\.00%/); assert.match(manual, /before costs/); assert.doesNotMatch(manual, /higher|index/i);
+    assert.match(manual, /<th>Change<\/th>/);
+    assert.match(manual, /\+0\.100/);
+    assert.match(manual, /-5\.00 pp/);
     const zero = render({ assumption: "Proportional to total volatility", currentVol: 0 });
     assert.match(zero, /unavailable.*zero forecast volatility/); assert.doesNotMatch(zero, /NaN|Infinity/);
     const zeroManual = render({ assumption: "My return forecasts", proposedVol: 0 });

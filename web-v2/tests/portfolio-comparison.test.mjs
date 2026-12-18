@@ -21,7 +21,7 @@ test("supports direct weight editing and saved-baseline portfolio comparison", a
   assert.match(page, /function addSecurity/);
   assert.doesNotMatch(page, /`NEW\$\{h\.length\}`/);
   assert.match(page, /aria-label={`\$\{h\.ticker\} portfolio weight`}/);
-  assert.match(page, /"Compare": \["Portfolio comparison"/);
+  assert.match(page, /"What-if analysis": \["What-if analysis"/);
   assert.match(page, /Save current as baseline/);
   assert.match(page, /secondaryLabel="Replayed sizing"/);
   assert.match(page, /Allocation changes/);

@@ -44,7 +44,7 @@ test('One optimizer exposes a dated proposal and a collapsible historical test w
     assert.match(saved,/<th scope="row">Run 1<\/th>/);
     assert.match(saved,/<tr class="hindsight-run-details"><td colSpan="12"><span>Maximum diversification/);
     assert.equal((saved.match(/>Load setup<\/button>/g)||[]).length,1);
-    assert.equal((saved.match(/>View in Compare<\/button>/g)||[]).length,1);
+    assert.equal((saved.match(/>View results<\/button>/g)||[]).length,1);
 
   }finally{await rm(directory,{recursive:true,force:true});}
 });

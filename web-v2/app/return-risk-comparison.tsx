@@ -15,6 +15,12 @@ export default function ReturnRiskComparison({ assumption, returns, current, pro
   assumption: string; returns: number[]; current: number[]; proposed: number[];
   currentVol: number; proposedVol: number; asOf: string; alternativeLabel?: string; onMethodology?: () => void;
 }) {
+  const delta = (a:number|null,b:number|null,asPercent=false) => {
+    if (a===null || b===null) return "—";
+    const diff = (b-a)*(asPercent?100:1);
+    const value = Number(diff.toFixed(asPercent?2:3));
+    return (value>0?"+":"")+value.toFixed(asPercent?2:3)+(asPercent?" pp":"");
+  };
   const manual = assumption === "My return forecasts";
   const result = compareReturnRisk(returns, current, proposed, currentVol, proposedVol);
   const label=manual?"Expected Sharpe":"Diversification ratio";
@@ -22,10 +28,10 @@ export default function ReturnRiskComparison({ assumption, returns, current, pro
   return <article className="panel return-risk-result" aria-label={label+" comparison"}>
     <header className="panel-title"><h3>{label}</h3><span>{asOf} · covered positions · before costs</span></header>
     {!result?<p className="lab-note">Insufficient data for comparison.</p>:<div className="compare-table-scroll"><table>
-      <thead><tr><th>Measure</th><th>Current</th><th>{alternativeLabel}</th></tr></thead><tbody>
-        <tr className="return-risk-sharpe"><th>{manual?"Expected Sharpe · annualized":label}</th><td>{applicable(current)?ratio(result.currentRatio):"—"}</td><td>{applicable(proposed)?ratio(result.proposedRatio):"—"}</td></tr>
-        <tr><th>{manual?"Expected annual excess return":"Weighted stock volatility"}</th><td>{applicable(current)?percent(result.currentReturn):"—"}</td><td>{applicable(proposed)?percent(result.proposedReturn):"—"}</td></tr>
-        <tr><th>Forecast annual volatility</th><td>{percent(currentVol)}</td><td>{percent(proposedVol)}</td></tr>
+      <thead><tr><th>Measure</th><th>Current</th><th>{alternativeLabel}</th><th>Change</th></tr></thead><tbody>
+        <tr className="return-risk-sharpe"><th>{manual?"Expected Sharpe · annualized":label}</th><td>{applicable(current)?ratio(result.currentRatio):"—"}</td><td>{applicable(proposed)?ratio(result.proposedRatio):"—"}</td><td>{applicable(current)&&applicable(proposed)?delta(result.currentRatio,result.proposedRatio):"—"}</td></tr>
+        <tr><th>{manual?"Expected annual excess return":"Weighted stock volatility"}</th><td>{applicable(current)?percent(result.currentReturn):"—"}</td><td>{applicable(proposed)?percent(result.proposedReturn):"—"}</td><td>{applicable(current)&&applicable(proposed)?delta(result.currentReturn,result.proposedReturn,true):"—"}</td></tr>
+        <tr><th>Forecast annual volatility</th><td>{percent(currentVol)}</td><td>{percent(proposedVol)}</td><td>{delta(currentVol,proposedVol,true)}</td></tr>
       </tbody></table>
       {(result.currentRatio===null||result.proposedRatio===null)&&<p className="lab-note">{label} is unavailable for zero forecast volatility.</p>}
       {(!applicable(current)||!applicable(proposed))&&<p className="lab-note">Diversification ratio requires long-only weights.</p>}</div>}

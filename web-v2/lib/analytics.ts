@@ -70,6 +70,8 @@ export type StrategyExposurePoint = {
   investedWeight: number;
 };
 export type StrategyRebalancePoint = StrategyExposurePoint & {
+  fixedWeight: number;
+  cashWeight: number;
   turnover: number;
   cost: number;
   largestPosition: string;
@@ -105,6 +107,8 @@ export type StrategyBacktestAnalytics = {
   rebalances: StrategyRebalancePoint[];
   exposures: StrategyExposurePoint[];
   finalWeights: { ticker: string; weight: number }[];
+  finalFixedWeight: number;
+  finalCashWeight: number;
   covarianceModel: CovarianceModel;
   covarianceModelLabel: string;
   covarianceExpertWeights: StrategyExpertWeight[];
@@ -184,11 +188,13 @@ export type SecurityDecomposition = {
   idiosyncratic: number[];
 };
 export type EventCorrelationAnalytics = {
+  startDate?: string;
+  endDate?: string;
   averageCorrelation: number;
   pairCount: number;
 };
 export type RollingCorrelationPoint = { date: string; correlation: number };
-export type PairwiseCorrelationDetail = { key: string; tickerA: string; tickerB: string; before: number; event: number; change: number };
+export type PairwiseCorrelationDetail = { key: string; tickerA: string; tickerB: string; before: number | null; selected: number; change: number | null };
 export type SecurityDrilldownAnalytics = {
   ticker: string;
   dates: string[];
@@ -775,8 +781,10 @@ export function buildRiskTargetStrategy(payload: MarketPayload, holdings: Analyt
         lastCovariance=prediction.covarianceMatrix;
         lastBetas=prediction.marketBetas;
       }
+      // Uncovered positions retain their dollar value as the simulated NAV changes.
+      const fixedWeight = fixedValue / curve.at(-1)!;
       const allocation = solveConstrainedRiskAllocation({
-        capitalLimit:1-fixedValue/curve.at(-1)!,
+        capitalLimit:1-fixedWeight,
         covarianceMatrix: lastCovariance,
         betas: lastBetas,
         riskBudgets,
@@ -800,6 +808,8 @@ export function buildRiskTargetStrategy(payload: MarketPayload, holdings: Analyt
         estimatedVolatility,
         beta,
         investedWeight: currentWeights.reduce((sum, weight) => sum + weight, 0),
+        fixedWeight,
+        cashWeight: targetCash - fixedWeight,
         turnover,
         cost: total * curve.at(-1)! * costRate,
         largestPosition: active[largestIndex].ticker,
@@ -837,6 +847,7 @@ export function buildRiskTargetStrategy(payload: MarketPayload, holdings: Analyt
     label: expert.label,
     weight: mean(rebalances.map((rebalance) => rebalance.covarianceWeights[expertIndex]?.weight ?? 0)),
   }));
+  const finalFixedWeight = fixedValue / curve.at(-1)!;
   const averageEstimatedVolatility = mean(exposures.map((point) => point.estimatedVolatility));
   return {
     dates,
@@ -864,6 +875,8 @@ export function buildRiskTargetStrategy(payload: MarketPayload, holdings: Analyt
     rebalances,
     exposures,
     finalWeights,
+    finalFixedWeight,
+    finalCashWeight: 1 - finalWeights.reduce((sum, item) => sum + item.weight, 0) - finalFixedWeight,
     covarianceModel,
     covarianceModelLabel: useFactors?defaultRiskEstimator:"Combined multiple IEWMA",
     covarianceExpertWeights,
@@ -990,7 +1003,7 @@ export function averagePairwiseCorrelation(payload: MarketPayload, holdings: Ana
   const series = maps.map((map) => returns(dates.map((date) => map.get(date)!)));
   const correlations: number[] = [];
   for (let i = 0; i < series.length; i++) for (let j = i + 1; j < series.length; j++) correlations.push(correlation(series[i], series[j]));
-  return { averageCorrelation: mean(correlations), pairCount: correlations.length };
+  return { averageCorrelation: mean(correlations), pairCount: correlations.length, startDate: dates[0], endDate: dates.at(-1) };
 }
 
 export function rollingAveragePairwiseCorrelation(payload: MarketPayload, holdings: AnalyticsHolding[], startDate: string, endDate: string, window = 20): RollingCorrelationPoint[] {
@@ -1034,16 +1047,16 @@ function pairReturns(payload: MarketPayload, tickerA: string, tickerB: string, s
   return { dates, first: returns(dates.map((date) => firstMap.get(date)!)), second: returns(dates.map((date) => secondMap.get(date)!)) };
 }
 
-export function pairwiseCorrelationAnalysis(payload: MarketPayload, holdings: AnalyticsHolding[], beforeStart: string, beforeEnd: string, eventStart: string, eventEnd: string): PairwiseCorrelationDetail[] {
+export function pairwiseCorrelationAnalysis(payload: MarketPayload, holdings: AnalyticsHolding[], beforeStart: string, beforeEnd: string, startDate: string, endDate: string): PairwiseCorrelationDetail[] {
   const tickers = holdings.filter((holding) => holding.ticker !== "CASH" && payload.series[holding.ticker]).map((holding) => holding.ticker);
   const pairs: PairwiseCorrelationDetail[] = [];
   for (let i = 0; i < tickers.length; i++) for (let j = i + 1; j < tickers.length; j++) {
     const before = pairReturns(payload, tickers[i], tickers[j], beforeStart, beforeEnd);
-    const event = pairReturns(payload, tickers[i], tickers[j], eventStart, eventEnd);
-    if (!before || !event) continue;
-    const beforeCorrelation = correlation(before.first, before.second);
-    const eventCorrelation = correlation(event.first, event.second);
-    pairs.push({ key: `${tickers[i]}|${tickers[j]}`, tickerA: tickers[i], tickerB: tickers[j], before: beforeCorrelation, event: eventCorrelation, change: eventCorrelation - beforeCorrelation });
+    const current = pairReturns(payload, tickers[i], tickers[j], startDate, endDate);
+    if (!current) continue;
+    const prior = before ? correlation(before.first, before.second) : null;
+    const selected = correlation(current.first, current.second);
+    pairs.push({ key: `${tickers[i]}|${tickers[j]}`, tickerA: tickers[i], tickerB: tickers[j], before: prior, selected, change: prior===null ? null : selected - prior });
   }
   return pairs;
 }

@@ -401,6 +401,49 @@
 .app-shell .csv-upload-dialog .csv-kind-selector + p {margin: 10px 0}
 .app-shell .csv-upload-dialog .csv-upload-help {margin: 12px 0}
 
+/* Historical correlations */
+.workspace .correlation-workspace {grid-template-columns: minmax(0, 1fr); gap: var(--gap)}
+.workspace .correlation-metrics {grid-template-columns: repeat(4, minmax(0,1fr)); margin: 0}
+.workspace .correlation-metrics .metric {padding: 12px var(--pad); min-height: 0; gap: 5px}
+.workspace .correlation-metrics .metric strong {font: 550 22px/1.35 var(--font-geist-sans), sans-serif}
+.workspace .correlation-metrics .metric small {font-size: var(--measure); font-variant-numeric: tabular-nums}
+.correlation-workspace :is(.rolling-correlation-chart,.pair-correlation-chart) {
+  height: 255px; margin: 8px var(--pad) 14px; border: 0; container-type: inline-size;
+}
+.correlation-workspace .rolling-readout {display: flex; align-items: baseline; gap: 9px; font-size: var(--measure); color: var(--muted)}
+.correlation-workspace .rolling-readout strong {font-size: 15px; color: #f1b04f; font-variant-numeric: tabular-nums}
+.correlation-workspace .rolling-plot {position: absolute; inset: 30px 42px 25px 0}
+.correlation-workspace .rolling-plot svg {inset: 0; height: 100%; width: 100%}
+.rolling-plot .rolling-tick, .rolling-plot .rolling-correlation-axis {
+  font: 10px var(--font-geist-mono), monospace; color: var(--muted);
+}
+.rolling-plot .rolling-tick {position: absolute; right: -42px; transform: translateY(-50%)}
+.rolling-plot .rolling-correlation-axis {top: calc(100% + 6px); bottom: auto}
+.rolling-plot .rolling-correlation-axis span {position: absolute; transform: translateX(-50%); white-space: nowrap}
+.rolling-plot .rolling-correlation-axis span:last-child {transform: translateX(-100%)}
+.rolling-plot .rolling-correlation-axis span:first-child {transform: none}
+@container(max-width: 520px) {
+  .rolling-plot .rolling-correlation-axis span:not(:first-child):not(:last-child) {display: none}
+}
+.correlation-workspace .correlation-matrix {max-height: 330px; overflow: auto; min-width: 0}
+.correlation-workspace .correlation-matrix :is(b, button, .matrix-diagonal) {font-size: 10px}
+.correlation-workspace .correlation-matrix b {position: sticky; background: var(--panel); color: var(--secondary); z-index: 1}
+.correlation-workspace .correlation-matrix .matrix-corner {position: sticky; top: 0; left: 0; background: var(--panel); z-index: 2}
+.correlation-workspace .matrix-scale {font-size: 10px; color: var(--muted)}
+.correlation-workspace .correlation-matrix .matrix-column {top: 0}
+.correlation-workspace .correlation-matrix .matrix-row {left: 0}
+.correlation-workspace :is(.matrix-heading strong, .pair-detail-head span, .pair-detail-head dt, .pair-movers > div strong) {
+  color: var(--secondary); font-size: var(--measure); letter-spacing: 0;
+}
+.correlation-workspace .pair-detail-head {flex-wrap: wrap; gap: 10px}
+.correlation-workspace .pair-movers > div span, .correlation-workspace .pair-movers button :is(span, strong, b) {font-size: 11px}
+@media (max-width: 900px) {
+  .workspace .correlation-metrics {grid-template-columns: repeat(2, minmax(0,1fr))}
+  .workspace .correlation-metrics .metric {border: 0}
+  .workspace .correlation-metrics .metric:nth-child(odd) {border-right: 1px solid var(--line)}
+  .workspace .correlation-metrics .metric:nth-child(-n+2) {border-bottom: 1px solid var(--line)}
+}
+
 /* Documentation has a reading measure, distinct from full-width data tables. */
 .app-shell[data-section="About"] .topbar {position: sticky; top: 0}
 .workspace .about-page-head, .workspace .about-guide {max-width: 1240px; margin-inline: auto}

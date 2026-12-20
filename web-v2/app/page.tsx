@@ -369,60 +369,115 @@ function DrawdownChart({ analytics }: { analytics: PortfolioAnalytics }) {
   return <div className="event-drawdown-chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Portfolio drawdown, worst ${pct(analytics.maxDrawdown * 100)}`}><line x1="0" x2="100" y1="8" y2="8" className="baseline"/><polyline points={points} /></svg><div><span>{analytics.startDate}</span><b>WORST {pct(analytics.maxDrawdown*100)}</b><span>{analytics.endDate}</span></div></div>;
 }
 
-function RollingCorrelationChart({ points, eventStart }: { points: RollingCorrelationPoint[]; eventStart: string }) {
-  if(!points.length)return <div className="correlation-empty">Not enough aligned history for a 20-trading-day correlation series.</div>;
-  const min=-.2;const max=1;const y=(value:number)=>8+(max-value)/(max-min)*78;
-  const line=points.map((point,index)=>`${index/Math.max(points.length-1,1)*100},${y(point.correlation)}`).join(" ");
-  const eventIndex=Math.max(0,points.findIndex(point=>point.date>=eventStart));
-  const eventX=eventIndex/Math.max(points.length-1,1)*100;
-  const current=points.at(-1)?.correlation??0;
-  return <div className="rolling-correlation-chart"><div className="correlation-chart-value"><span>20D AVERAGE PAIRWISE CORRELATION</span><strong>{current.toFixed(2)}</strong></div><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Rolling 20-trading-day average pairwise stock correlation, latest ${current.toFixed(2)}`}>{[0,.25,.5,.75,1].map(tick=><line key={tick} x1="0" x2="100" y1={y(tick)} y2={y(tick)} className="gridline"/>)}<line x1={eventX} x2={eventX} y1="8" y2="86" className="correlation-event-marker"/><polyline points={line}/></svg><div className="rolling-correlation-axis"><span>{points[0].date}</span><b style={{left:`${eventX}%`}}>EVENT START</b><span>{points.at(-1)?.date}</span></div></div>;
+function RollingCorrelationChart({ points, label }: { points: RollingCorrelationPoint[]; label?: string }) {
+  if(!points.length)return <div className="correlation-empty">A rolling correlation needs 20 aligned daily returns.</div>;
+  const latest=points[points.length-1];
+  const minimum=label||points.some(p=>p.correlation<-.25)?-1:-.25;
+  const ticks=minimum===-1?[-1,-.5,0,.5,1]:[-.25,0,.25,.5,.75,1];
+  const y=(value:number)=>5+(1-value)/(1-minimum)*90;
+  const x=(index:number)=>index/Math.max(points.length-1,1)*100;
+  const line=points.map((point,index)=>`${x(index)},${y(point.correlation)}`).join(" ");
+  const dates=[...new Set(Array.from({length:5},(_,i)=>Math.round(i*(points.length-1)/4)))];
+  return <div className={label?"pair-correlation-chart":"rolling-correlation-chart"}>
+    <div className="rolling-readout">Latest 20 days <strong>{latest.correlation.toFixed(2)}</strong></div>
+    <div className="rolling-plot">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+        aria-label={`Rolling 20-trading-day ${label?"correlation for "+label:"average pairwise stock correlation"}, ${points[0].date} to ${latest.date}, latest ${latest.correlation.toFixed(2)}`}>
+        {ticks.map(tick=><line key={tick} x1="0" x2="100" y1={y(tick)} y2={y(tick)} className={tick===0?"correlation-zero":"gridline"}/>)}
+        <polyline points={line}/>
+      </svg>
+      {ticks.map(tick=><span key={tick} className="rolling-tick" style={{top:`${y(tick)}%`}}>{tick.toFixed(2)}</span>)}
+      <div className="rolling-correlation-axis">{dates.map(i=><span key={i} style={{left:`${x(i)}%`}}>{points[i].date}</span>)}</div>
+    </div>
+  </div>;
 }
 
-function PairCorrelationChart({ points, eventStart, label }: { points: RollingCorrelationPoint[]; eventStart: string; label: string }) {
-  if(!points.length)return <div className="correlation-empty">Not enough aligned history for this pair.</div>;
-  const y=(value:number)=>8+(1-value)/2*78;
-  const line=points.map((point,index)=>`${index/Math.max(points.length-1,1)*100},${y(point.correlation)}`).join(" ");
-  const eventIndex=Math.max(0,points.findIndex(point=>point.date>=eventStart));
-  const eventX=eventIndex/Math.max(points.length-1,1)*100;
-  const current=points.at(-1)?.correlation??0;
-  return <div className="pair-correlation-chart"><div className="pair-chart-value"><span>ROLLING 20D · {label}</span><strong>{current.toFixed(2)}</strong></div><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Rolling 20-trading-day correlation for ${label}, latest ${current.toFixed(2)}`}>{[-1,-.5,0,.5,1].map(tick=><line key={tick} x1="0" x2="100" y1={y(tick)} y2={y(tick)} className={tick===0?"correlation-zero":"gridline"}/>)}<line x1={eventX} x2={eventX} y1="8" y2="86" className="correlation-event-marker"/><polyline points={line}/></svg><div className="rolling-correlation-axis"><span>{points[0].date}</span><b style={{left:`${eventX}%`}}>EVENT START</b><span>{points.at(-1)?.date}</span></div></div>;
+function correlationChange(value:number|null,precision=2){
+  return value===null?"—":`${value>0?"+":""}${value.toFixed(precision)}`;
 }
 
 function correlationCellColor(value:number){const opacity=.14+Math.abs(value)*.62;return value>=0?`rgba(38,211,199,${opacity})`:`rgba(240,107,120,${opacity})`}
 
-function PairwiseCorrelationExplorer({ pairs, tickers, selectedKey, onSelect, points, eventStart }: { pairs: PairwiseCorrelationDetail[]; tickers: string[]; selectedKey: string; onSelect: (key:string)=>void; points: RollingCorrelationPoint[]; eventStart: string }) {
+function PairwiseCorrelationExplorer({ pairs, tickers, selectedKey, onSelect, payload, startDate, endDate }: {
+  pairs: PairwiseCorrelationDetail[]; tickers: string[]; selectedKey: string; onSelect: (key:string)=>void;
+  payload: MarketPayload; startDate: string; endDate: string;
+}) {
   if(!pairs.length)return <div className="correlation-empty">Not enough aligned observations to calculate the pairwise matrix.</div>;
   const pairMap=new Map(pairs.map(pair=>[pair.key,pair]));
-  const getPair=(a:string,b:string)=>pairMap.get(tickers.indexOf(a)<tickers.indexOf(b)?`${a}|${b}`:`${b}|${a}`);
-  const selected=pairs.find(pair=>pair.key===selectedKey)??pairs[0];
-  const movers=pairs.slice().sort((a,b)=>Math.abs(b.change)-Math.abs(a.change));
+  const movers=pairs.filter(p=>p.change!==null).sort((a,b)=>Math.abs(b.change!)-Math.abs(a.change!));
+  const selected=pairMap.get(selectedKey)??movers[0]??pairs[0];
+  const points=rollingPairwiseCorrelation(payload,selected.tickerA,selected.tickerB,"",endDate,20).filter(p=>p.date>=startDate);
   return <div className="pairwise-explorer">
-    <section className="correlation-matrix-wrap"><div className="matrix-heading"><div><strong>EVENT CORRELATION MATRIX</strong><span>Click any cell to inspect the pair</span></div><div className="matrix-scale"><i/>−1 <i/>0 <i/>+1</div></div><div className="correlation-matrix" style={{gridTemplateColumns:`56px repeat(${tickers.length},minmax(42px,1fr))`}}><span/>{tickers.map(ticker=><b key={`column-${ticker}`}>{ticker}</b>)}{tickers.flatMap((row,rowIndex)=><><b key={`row-${row}`}>{row}</b>{tickers.map((column,columnIndex)=>{if(rowIndex===columnIndex)return <span className="matrix-diagonal" key={`${row}-${column}`}>1.00</span>;const pair=getPair(row,column);const active=pair?.key===selected.key;return <button key={`${row}-${column}`} className={active?"selected":""} disabled={!pair} style={pair?{background:correlationCellColor(pair.event)}:undefined} onClick={()=>pair&&onSelect(pair.key)} title={pair?`${row} / ${column}: ${pair.event.toFixed(2)}`:"Unavailable"}>{pair?.event.toFixed(2)??"—"}</button>})}</>)} </div></section>
-    <section className="pair-detail"><div className="pair-detail-head"><div><span>SELECTED PAIR</span><strong>{selected.tickerA} / {selected.tickerB}</strong></div><dl><div><dt>BEFORE</dt><dd>{selected.before.toFixed(2)}</dd></div><div><dt>EVENT</dt><dd>{selected.event.toFixed(2)}</dd></div><div><dt>CHANGE</dt><dd className={selected.change>0?"up-correlation":""}>{selected.change>=0?"+":""}{selected.change.toFixed(2)}</dd></div></dl></div><PairCorrelationChart points={points} eventStart={eventStart} label={`${selected.tickerA} / ${selected.tickerB}`}/><p>Correlation describes co-movement, not causation. A sharp increase can reveal diversification breaking down during the selected event.</p></section>
-    <section className="pair-movers"><div><strong>LARGEST CORRELATION CHANGES</strong><span>Ranked by absolute before-to-event change</span></div>{movers.map(pair=><button key={pair.key} className={pair.key===selected.key?"selected":""} onClick={()=>onSelect(pair.key)}><b>{pair.tickerA}</b><i>×</i><b>{pair.tickerB}</b><span>{pair.before.toFixed(2)}</span><em>→</em><span>{pair.event.toFixed(2)}</span><strong className={pair.change>0?"up-correlation":""}>{pair.change>=0?"+":""}{pair.change.toFixed(2)}</strong></button>)}</section>
+    <section className="correlation-matrix-wrap">
+      <div className="matrix-heading"><strong>Selected period matrix</strong><div className="matrix-scale"><i/>−1 <i/>0 <i/>+1</div></div>
+      <div className="correlation-matrix" style={{gridTemplateColumns:`56px repeat(${tickers.length},minmax(42px,1fr))`}}>
+        <span className="matrix-corner"/>{tickers.map(ticker=><b className="matrix-column" key={`column-${ticker}`}>{ticker}</b>)}
+        {tickers.flatMap((row,rowIndex)=>[<b className="matrix-row" key={`row-${row}`}>{row}</b>,...tickers.map((column,columnIndex)=>{
+          if(rowIndex===columnIndex)return <span className="matrix-diagonal" key={`${row}-${column}`}>1.00</span>;
+          const pair=pairMap.get(rowIndex<columnIndex?`${row}|${column}`:`${column}|${row}`);
+          const text=`${row} / ${column} · ${pair?.selected.toFixed(2)??"Unavailable"}`;
+          return <button key={`${row}-${column}`} className={pair===selected?"selected":""} aria-pressed={pair===selected}
+            disabled={!pair} style={pair?{background:correlationCellColor(pair.selected)}:undefined}
+            onClick={()=>pair&&onSelect(pair.key)} title={text} aria-label={text}>{pair?.selected.toFixed(2)??"—"}</button>;
+        })])}
+      </div>
+    </section>
+    <section className="pair-detail">
+      <div className="pair-detail-head">
+        <div><span>Selected pair</span><strong>{selected.tickerA} / {selected.tickerB}</strong></div>
+        <dl>
+          <div><dt>Prior</dt><dd>{selected.before?.toFixed(2)??"—"}</dd></div>
+          <div><dt>Selected</dt><dd>{selected.selected.toFixed(2)}</dd></div>
+          <div><dt>Change</dt><dd>{correlationChange(selected.change)}</dd></div>
+        </dl>
+      </div>
+      <RollingCorrelationChart points={points} label={`${selected.tickerA} / ${selected.tickerB}`}/>
+    </section>
+    {movers.length>0&&<section className="pair-movers">
+      <div><strong>Largest correlation changes</strong><span>Prior → selected period</span></div>
+      {movers.map(pair=><button key={pair.key} className={pair===selected?"selected":""} onClick={()=>onSelect(pair.key)}>
+        <b>{pair.tickerA}</b><i>×</i><b>{pair.tickerB}</b><span>{pair.before?.toFixed(2)}</span><em>→</em>
+        <span>{pair.selected.toFixed(2)}</span><strong className={pair.change!>0?"up-correlation":""}>{correlationChange(pair.change)}</strong>
+      </button>)}
+    </section>}
   </div>;
 }
 
 function CorrelationAnalysis({ payload, holdings, startDate, endDate }: { payload: MarketPayload; holdings: Holding[]; startDate: string; endDate: string }) {
   const [selectedPairKey,setSelectedPairKey]=useState("");
-  const spanDays=Math.max(1,Math.round((Date.parse(`${endDate}T00:00:00Z`)-Date.parse(`${startDate}T00:00:00Z`))/86400000));
-  const beforeEndDate=new Date(`${startDate}T00:00:00Z`);beforeEndDate.setUTCDate(beforeEndDate.getUTCDate()-1);
-  const beforeStartDate=new Date(beforeEndDate);beforeStartDate.setUTCDate(beforeStartDate.getUTCDate()-spanDays);
-  const beforeStart=beforeStartDate.toISOString().slice(0,10);
-  const beforeEnd=beforeEndDate.toISOString().slice(0,10);
-  const current=averagePairwiseCorrelation(payload,holdings,startDate,endDate);
-  const before=averagePairwiseCorrelation(payload,holdings,beforeStart,beforeEnd);
-  const rolling=rollingAveragePairwiseCorrelation(payload,holdings,beforeStart,endDate,20);
-  const pairs=pairwiseCorrelationAnalysis(payload,holdings,beforeStart,beforeEnd,startDate,endDate);
-  const selectedPair=pairs.find(pair=>pair.key===selectedPairKey)??pairs.slice().sort((a,b)=>Math.abs(b.change)-Math.abs(a.change))[0];
-  const pairRolling=selectedPair?rollingPairwiseCorrelation(payload,selectedPair.tickerA,selectedPair.tickerB,beforeStart,endDate,20):[];
-  const tickers=holdings.filter(holding=>holding.ticker!=="CASH"&&payload.series[holding.ticker]).map(holding=>holding.ticker);
+  const {tickers,current,prior,rolling,pairs}=useMemo(()=>{
+    const stocks=holdings.filter(h=>h.ticker!=="CASH"&&h.value!==0&&payload.series[h.ticker]);
+    const day=86400000;
+    const start=Date.parse(startDate);
+    const priorEnd=new Date(start-day).toISOString().slice(0,10);
+    const priorStart=new Date(start-day-(Date.parse(endDate)-start)).toISOString().slice(0,10);
+    return {
+      tickers:stocks.map(h=>h.ticker),
+      current:averagePairwiseCorrelation(payload,stocks,startDate,endDate),
+      prior:averagePairwiseCorrelation(payload,stocks,priorStart,priorEnd),
+      // Allow the first displayed close to use a full trailing window.
+      rolling:rollingAveragePairwiseCorrelation(payload,stocks,"",endDate,20).filter(p=>p.date>=startDate),
+      pairs:pairwiseCorrelationAnalysis(payload,stocks,priorStart,priorEnd,startDate,endDate),
+    };
+  },[payload,holdings,startDate,endDate]);
+  const change=current.pairCount&&prior.pairCount?current.averageCorrelation-prior.averageCorrelation:null;
+  const period=(sample:typeof current)=>sample.pairCount?`${sample.startDate} — ${sample.endDate}`:"Insufficient history";
   return <section className="correlation-workspace">
-    <section className="metrics correlation-metrics"><Metric label="AVERAGE CORRELATION" value={current.averageCorrelation.toFixed(2)} sub={`${before.averageCorrelation.toFixed(2)} in prior equal-length window`} tone={current.averageCorrelation>before.averageCorrelation?"amber":"cyan"}/><Metric label="CHANGE" value={`${current.averageCorrelation-before.averageCorrelation>=0?"+":""}${(current.averageCorrelation-before.averageCorrelation).toFixed(2)}`} sub="Current period minus prior window"/><Metric label="SECURITY PAIRS" value={current.pairCount.toLocaleString()} sub={`${tickers.length} priced holdings`}/></section>
-    <article className="panel correlation-average-panel"><PanelTitle title="Portfolio correlation through time" meta="Rolling 20 trading days · average across every pair"/><RollingCorrelationChart points={rolling} eventStart={startDate}/><p>Use this as the portfolio-level signal. A rising line means the holdings are moving together more closely and realized diversification is weakening.</p></article>
-    <article className="panel correlation-summary-panel"><PanelTitle title="Before versus selected period" meta="Equal-length comparison"/><div className="correlation-compare"><div><span>BEFORE</span><strong>{before.averageCorrelation.toFixed(2)}</strong><small>{beforeStart} — {beforeEnd}</small></div><i>→</i><div><span>SELECTED PERIOD</span><strong className={current.averageCorrelation>before.averageCorrelation?"up-correlation":""}>{current.averageCorrelation.toFixed(2)}</strong><small>{startDate} — {endDate}</small></div></div><p>Average pairwise correlation is an equal-weight summary of all available security pairs. Inspect the matrix below to see which relationships caused the change.</p></article>
-    <article className="panel correlation-pairwise-panel"><PanelTitle title="Pairwise correlation explorer" meta={`${pairs.length} security pairs · selected-period matrix and rolling detail`}/><PairwiseCorrelationExplorer pairs={pairs} tickers={tickers} selectedKey={selectedPair?.key??""} onSelect={setSelectedPairKey} points={pairRolling} eventStart={startDate}/></article>
+    <section className="metrics correlation-metrics">
+      <Metric label="AVERAGE CORRELATION" value={current.pairCount?current.averageCorrelation.toFixed(3):"—"} sub={period(current)}/>
+      <Metric label="PRIOR AVERAGE" value={prior.pairCount?prior.averageCorrelation.toFixed(3):"—"} sub={period(prior)}/>
+      <Metric label="CHANGE" value={correlationChange(change,3)} sub="Selected minus prior period"/>
+      <Metric label="SECURITY PAIRS" value={current.pairCount.toLocaleString()} sub={`${tickers.length} priced holdings`}/>
+    </section>
+    <article className="panel correlation-average-panel">
+      <PanelTitle title="Portfolio correlation through time" meta="Rolling 20 trading days · average across pairs"/>
+      <RollingCorrelationChart points={rolling}/>
+    </article>
+    <article className="panel correlation-pairwise-panel">
+      <PanelTitle title="Pairwise correlation explorer" meta={`${startDate} — ${endDate}`}/>
+      <PairwiseCorrelationExplorer pairs={pairs} tickers={tickers} selectedKey={selectedPairKey} onSelect={setSelectedPairKey}
+        payload={payload} startDate={startDate} endDate={endDate}/>
+    </article>
   </section>;
 }
 
@@ -475,7 +530,7 @@ function setPresetIdSafe(selectPreset:(id:string)=>void){selectPreset("custom")}
 
 type RiskTab = "Statistical Model"|"Factors"|"Positions"|"Correlations"|"Risk & Correlation Forecast";
 
-function RiskWorkspace({ tab, model, total, holdings, analytics, payload, forecast, onSelectTicker }: { tab:RiskTab; model:FactorModelAnalytics|null; total:number; holdings:Holding[]; analytics:PortfolioAnalytics; payload:MarketPayload; forecast:CovarianceForecastAnalytics|null; onSelectTicker:(ticker:string)=>void }) {return <>{tab==="Factors"&&model&&<FactorRisk model={model} total={total}/>} {tab==="Correlations"&&<CorrelationAnalysis payload={payload} holdings={holdings.filter(h=>h.value!==0)} startDate={analytics.startDate} endDate={analytics.endDate}/>} {tab==="Risk & Correlation Forecast"&&<CovarianceForecastView forecast={forecast} payload={payload} holdings={holdings}/>}</>}
+function RiskWorkspace({ tab, model, total, holdings, analytics, payload, forecast, onSelectTicker }: { tab:RiskTab; model:FactorModelAnalytics|null; total:number; holdings:Holding[]; analytics:PortfolioAnalytics; payload:MarketPayload; forecast:CovarianceForecastAnalytics|null; onSelectTicker:(ticker:string)=>void }) {return <>{tab==="Factors"&&model&&<FactorRisk model={model} total={total}/>} {tab==="Correlations"&&<CorrelationAnalysis payload={payload} holdings={holdings} startDate={analytics.startDate} endDate={analytics.endDate}/>} {tab==="Risk & Correlation Forecast"&&<CovarianceForecastView forecast={forecast} payload={payload} holdings={holdings}/>}</>}
 
 function PerformanceWorkspace({ tab, total, analytics, model, payload, holdings, onSelectTicker, onExploreCorrelations }: { tab:"Overview"|"Event Analysis"; setTab:(tab:"Overview"|"Event Analysis")=>void; total:number; analytics:PortfolioAnalytics; model:FactorModelAnalytics; payload:MarketPayload; holdings:Holding[]; onSelectTicker:(ticker:string)=>void; onExploreCorrelations:(startDate:string,endDate:string)=>void }) {return <>{tab==="Overview"?<Performance total={total} analytics={analytics} model={model} onSelectTicker={onSelectTicker}/>:<EventAnalysis payload={payload} holdings={holdings} total={total} onSelectTicker={onSelectTicker} onExploreCorrelations={onExploreCorrelations}/>}</>}
 

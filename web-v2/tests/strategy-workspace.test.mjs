@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { renderModule } from "./render-with-methodology.mjs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { buildRiskTargetSnapshot } from "../lib/analytics.ts";
+import { buildRiskTargetSnapshot, buildRiskTargetStrategy } from "../lib/analytics.ts";
 
 test("allocation preview changes retain the applied backtest and expose unapplied settings", async () => {
   const directory = await mkdtemp(new URL("../.strategy-render-", import.meta.url));
@@ -15,8 +15,14 @@ test("allocation preview changes retain the applied backtest and expose unapplie
     const baseSnapshot = { asOf: "2025-01-01", effective: "Next trading session", currentVolatility: .2, currentBeta: 1.1, estimatedVolatility: .15, beta: .8, currentCashWeight: .4, cashWeight: .5, turnover: .1, bindingConstraints: ["Risk ceiling"], solverStatus: "Solved", weights: [{ ticker: "ABC", currentWeight: .6, targetWeight: .5, change: -.1, riskBudget: 1, riskContribution: 1 }] };
     const applied = { frequency: "Monthly", targetVolatility: .15, targetBeta: .9, maxPosition: .05 };
     const noop = () => {};
-    const render = (snapshot, pending) => renderToStaticMarkup(React.createElement(Workspace, { strategy, snapshot, applied, frequency: "Weekly", targetVolatility: .08, targetBeta: .1, maxPosition: .01, hasPendingChanges: pending, isUpdating: false, total: 1000, payload: { series: {} }, startDate: strategy.startDate, endDate: strategy.endDate, setFrequency: noop, setTargetVolatility: noop, setTargetBeta: noop, setMaxPosition: noop, onRunBacktest: noop, onResetDraft: noop, onSelectTicker: noop, renderPerformance: () => React.createElement("div", null, "APPLIED_CHART"), renderExposures: noop }));
+    const render = (snapshot, pending, payload={series:{}}) => renderToStaticMarkup(React.createElement(Workspace, { strategy, snapshot, applied, frequency: "Weekly", targetVolatility: .08, targetBeta: .1, maxPosition: .01, hasPendingChanges: pending, isUpdating: false, total: 1000, payload, startDate: strategy.startDate, endDate: strategy.endDate, setFrequency: noop, setTargetVolatility: noop, setTargetBeta: noop, setMaxPosition: noop, onRunBacktest: noop, onResetDraft: noop, onSelectTicker: noop, renderPerformance: () => React.createElement("div", null, "APPLIED_CHART"), renderExposures: noop }));
     const first = render(baseSnapshot, false);
+    const french = render(baseSnapshot, false, {series:{}, academicFactors:{rows:[]}});
+    assert.match(first,/BIL cash benchmark/);
+    assert.match(french,/French risk-free rate/);
+    assert.doesNotMatch(french,/BIL cash benchmark/);
+    assert.match(french,/Realized beta · SPY/);
+    assert.match(french,/Holdings snapshot · 2025-01-01/);
     const changed = render({ ...baseSnapshot, estimatedVolatility: .08, beta: .1, cashWeight: .9, weights: [{ ...baseSnapshot.weights[0], targetWeight: .1, change: -.5 }] }, true);
     assert.match(first, /Results match applied settings/);
     assert.match(changed, /Unapplied changes/);
@@ -53,4 +59,32 @@ test("current and proposed risk use the same forecast while constraint edits pre
   assert.equal(first.currentCashWeight, second.currentCashWeight);
   assert.ok(second.beta <= .100001);
   assert.ok(second.cashWeight > first.cashWeight);
+});
+
+test("Risk Targeting keeps uncovered dollars separate from cash at every rebalance and after drift",()=>{
+  const dates=Array.from({length:350},(_,i)=>new Date(Date.UTC(2023,0,i+1)).toISOString().slice(0,10));
+  const rows=dates.map((date,i)=>({date,rf:.0001,values:Array.from({length:6},(_,k)=>.005*Math.sin(i*(.05+k*.13)+k))}));
+  const prices=loading=>({currency:"USD",points:dates.map((date,i)=>({date,close:100+i*.08+loading*Math.sin(.28*i)}))});
+  const payload={asOf:dates.at(-1),series:{AAA:prices(2),SPY:prices(1)},academicFactors:{through:dates.at(-1),names:["M","S","V","R","C","Mom"],rows}};
+  const holdings=[{ticker:"AAA",value:650},{ticker:"MISSING",value:200},{ticker:"CASH",value:150}];
+  const config={frequency:"Monthly",startDate:dates[270],targetVolatility:.15,targetBeta:.9,maxPosition:.05,transactionCostBps:10};
+  const strategy=buildRiskTargetStrategy(payload,holdings,config);
+  assert.ok(strategy.rebalances.length>=3);
+  const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-10);
+  close(strategy.rebalances[0].cashWeight,.75);
+  for(const entry of strategy.rebalances){
+    const i=strategy.dates.indexOf(entry.date);
+    close(entry.fixedWeight*strategy.curve[i-1],.2);
+    close(entry.investedWeight+entry.fixedWeight+entry.cashWeight,1);
+    assert.deepEqual(entry.bindingConstraints,["Position ceiling"]);
+  }
+  close(strategy.finalFixedWeight*strategy.curve.at(-1),.2);
+  close(strategy.finalCashWeight+strategy.finalFixedWeight+strategy.finalWeights[0].weight,1);
+  const tighter=buildRiskTargetStrategy(payload,holdings,{...config,targetVolatility:.08});
+  assert.deepEqual(tighter.curve,strategy.curve);
+  const shocked=structuredClone(payload);
+  shocked.series.AAA.points[271].close*=1.1;
+  const alternative=buildRiskTargetStrategy(shocked,holdings,config);
+  assert.deepEqual(alternative.rebalances[0],strategy.rebalances[0]);
+  assert.notEqual(alternative.dailyReturns[0],strategy.dailyReturns[0]);
 });

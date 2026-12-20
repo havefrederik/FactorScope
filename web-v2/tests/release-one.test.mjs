@@ -5,7 +5,7 @@ import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
-import {averagePairwiseCorrelation,rollingAveragePairwiseCorrelation} from "../lib/analytics.ts";
+import {averagePairwiseCorrelation,pairwiseCorrelationAnalysis,rollingAveragePairwiseCorrelation} from "../lib/analytics.ts";
 import {researchPortfolio} from "../lib/diversification-portfolio.ts";
 import {exampleHoldingsSnapshot} from "../lib/example-portfolio.ts";
 import {withPublishedFactors} from "../lib/academic-factors.ts";
@@ -153,6 +153,27 @@ test("Each historical rolling correlation matches the direct pairwise calculatio
     assert.equal(point.date,common[i+20]);
     near(point.correlation,averagePairwiseCorrelation({series},holdings,common[i],point.date).averageCorrelation);
   });
+});
+
+test("Historical correlations show actual coverage and retain pairs without prior history",async()=>{
+  const days=["2026-01-02","2026-01-05","2026-01-06","2026-01-07","2026-01-08","2026-01-09"];
+  const holdings=["AAA","BBB"].map(ticker=>({ticker,value:1}));
+  const points=days.map((date,i)=>({date,close:100+i*i}));
+  const payload={series:{AAA:{points},BBB:{points}}};
+  const prior=averagePairwiseCorrelation(payload,holdings,"2025-12-01",days[2]);
+  assert.equal(prior.startDate,days[0]);
+  assert.equal(prior.endDate,days[2]);
+  const [both]=pairwiseCorrelationAnalysis(payload,holdings,days[0],days[2],days[3],days[5]);
+  near(both.selected,1);
+  near(both.change,0);
+  const [current]=pairwiseCorrelationAnalysis(payload,holdings,days[0],days[1],days[3],days[5]);
+  near(current.selected,1);
+  assert.equal(current.before,null);
+  assert.equal(current.change,null);
+  const source=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8");
+  const section=source.slice(source.indexOf("function RollingCorrelationChart"),source.indexOf("const eventPresets"));
+  assert.match(section,/Selected period matrix/);
+  assert.doesNotMatch(section,/event|equal-length/i);
 });
 
 test("A later market file cannot move a portfolio date past its holdings",async()=>{

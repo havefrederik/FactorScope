@@ -82,12 +82,13 @@ test("Overview shows only the strategy close when prices extend beyond the facto
   const payload={asOf:dates[2],priceThrough:dates[3],series:{A:{points},SPY:{points}}};
   const account={tickers:["A"],rows:dates.slice(0,3).map((date,i)=>[date,points[i].close/100,[[0,1]],i===0,0])};
   const example=researchPortfolio(account,payload,dates[0]);
-  const html=await renderComponent("example-portfolio",{example,payload,selectedDate:dates[2],firstMonth:"2026-10",
+  const html=await renderComponent("example-portfolio",{example:{...example,sharpe:1.88},payload,selectedDate:dates[2],firstMonth:"2026-10",
     fixedCosts:true,stockNames:{A:"Company A"},sectors:{A:"Industrials"},renderDecomposition:()=>null,
     valuation:{start:dates[2],date:dates[3],nav:1300000,change:.238,cash:0}});
   assert.match(html,/Strategy history <time[^>]*>2026-10-30<\/time>/);
   assert.ok(html.includes("$1,050,000"));
   assert.ok(html.includes("Max drawdown</span><strong>-4.55%"));
+  assert.ok(html.includes("<article><span>Historical Sharpe</span><strong>1.88</strong></article>"));
   assert.doesNotMatch(html,/Latest valuation|2026-11-02|1,300,000|Strategy beta|Historical market beta/);
 });
 

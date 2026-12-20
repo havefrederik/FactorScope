@@ -209,7 +209,6 @@
 .app-shell .decomposition-readout-date time {color: var(--text); font: inherit}
 .workspace .overview-summary .strategy-close {font-size: var(--title); gap: 5px 10px; align-items: baseline}
 .workspace .overview-summary .strategy-close strong {font-size: 15px}
-.workspace .overview-summary .sample-selection {font-size: 11px; color: var(--muted)}
 .workspace .compact-risk-summary .risk-summary-context {font-size: var(--measure); line-height: 1.45; padding: 0 var(--pad) 10px}
 .workspace .risk-summary-coverage {padding: 9px var(--pad)}
 .workspace .risk-summary-coverage strong {display: inline; margin-right: 6px}

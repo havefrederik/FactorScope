@@ -1395,7 +1395,6 @@ button.proposal-link:hover{color:var(--text);border-color:currentColor}
 .security-workspace .security-selector-panel{grid-template-columns:minmax(0,320px) minmax(0,1fr);padding:16px;gap:16px}
 .security-workspace .security-selection-summary{grid-column:auto;border-top:0;padding-top:0}
 .security-workspace .security-selector-panel select{width:100%;min-width:0}
-.example-portfolio .example-metrics .sample-selection{color:#b4b5ad;letter-spacing:0;text-transform:none;white-space:normal}
 .risk-summary-comparison .risk-summary-table table{min-width:525px;font-variant-numeric:tabular-nums}
 .risk-summary-comparison .risk-summary-table th:first-child{width:30%}
 .risk-summary-comparison .risk-summary-table th:last-child{width:26%}

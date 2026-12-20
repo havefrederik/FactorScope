@@ -552,3 +552,42 @@
   .workspace .compare-workspace :is(.risk-summary-comparison, .return-risk-result) table tbody tr:first-child td {font-size: clamp(12px, 3.5vw, 15px)}
   .workspace .compare-workspace .risk-summary-comparison .risk-summary-table table td small {font-size: 9px; line-height: 1.4}
 }
+
+
+/* Keep the draft controls in reach while reviewing long lists of holdings. */
+#portfolio-editor .panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--panel);
+}
+#portfolio-editor .panel-head h2 {margin: 0}
+#portfolio-editor .panel-actions {display: flex; flex-wrap: wrap; align-items: center; gap: 8px}
+#portfolio-editor .panel-actions button:disabled {opacity: .45; cursor: default}
+#portfolio-editor .panel-actions button:last-child {color: var(--bg); background: var(--text)}
+.optimizer-risk-summary a {margin-left: auto; color: var(--secondary)}
+.optimizer-factors .optimizer-factor-selection {display: grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap: 6px}
+@media (max-width: 760px) {
+  #portfolio-editor {overflow: visible}
+  #portfolio-editor .panel-head {min-width: 0; gap: 8px; padding: 10px 12px}
+  #portfolio-editor .panel-actions {flex-direction: row; width: 100%; gap: 6px}
+  #portfolio-editor .panel-actions button {flex: auto; padding: 7px 9px; min-height: 34px}
+  #portfolio-editor .editor-grid {display: block; min-width: 0; padding: 0 12px}
+  #portfolio-editor .editor-grid > span {display: none}
+  #portfolio-editor .edit-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 28px;
+    gap: 6px 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #portfolio-editor .edit-row > * {min-width: 0; margin: 0}
+  #portfolio-editor .edit-row > label {padding: 0; border-top: 0}
+  #portfolio-editor .edit-row input {width: 100%; min-width: 0; height: 34px; font-size: 13px}
+  #portfolio-editor .edit-row .weight-field {grid-column: 2 / -1}
+  #portfolio-editor .edit-row > button {grid-column: 3; grid-row: 1; padding: 0; font-size: 18px; border: 0}
+  #portfolio-editor .edit-row .position-side {min-width: 48px; min-height: 32px}
+  #portfolio-editor .security-picker-results {grid-template-columns: minmax(0, 1fr)}
+}

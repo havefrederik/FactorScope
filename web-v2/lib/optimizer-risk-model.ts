@@ -9,7 +9,7 @@ export type PortfolioModelSettings={riskEstimator:RiskEstimator;academic:Academi
 export function portfolioRiskModel(payload:MarketPayload,base:CovarianceForecastAnalytics,weights:number[],settings:PortfolioModelSettings):ReturnType<typeof alternativeRisk>&Partial<Pick<ReturnType<typeof academicRisk>,'factors'|'specificVolatility'>>{
   const holdings=base.tickers.map((ticker,i)=>({ticker,value:weights[i]}));
   holdings.push({ticker:'CASH',value:1-weights.reduce((sum,w)=>sum+w,0)});
-  const dated=settings.riskEstimator==='CM-IEWMA'?buildCovarianceForecast(payload,holdings,base.asOf,true):base;
+  const dated=settings.riskEstimator==='CM-IEWMA'?buildCovarianceForecast(payload,holdings,base.asOf,true,false):base;
   if(!dated||dated.asOf!==base.asOf||dated.tickers.join('|')!==base.tickers.join('|'))throw Error('The risk model needs complete history through the forecast date.');
   return settings.riskEstimator==='Fama–French 5 + momentum'
     ?academicRisk(payload,dated,weights,settings.academic!,settings.named,settings.selected,settings.shrinkage,settings.options)

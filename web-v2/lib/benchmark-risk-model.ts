@@ -13,7 +13,7 @@ export function benchmarkRiskModel(payload:MarketPayload,base:CovarianceForecast
   if(etf&&(!payload.series[etf]||payload.series[etf].currency&&payload.series[etf].currency!=='USD'))throw Error(`USD benchmark history is unavailable for ${etf}.`);
   const allWeights=tickers.map((_,i)=>weights[i]??0),holdings=tickers.map((ticker,i)=>({ticker,value:allWeights[i]}));
   holdings.push({ticker:'CASH',value:1-allWeights.reduce((s,w)=>s+w,0)});
-  const jointBase=settings.riskEstimator==='CM-IEWMA'?buildCovarianceForecast(payload,holdings,base.asOf,true):{...base,tickers};
+  const jointBase=settings.riskEstimator==='CM-IEWMA'?buildCovarianceForecast(payload,holdings,base.asOf,true,false):{...base,tickers};
   if(!jointBase||jointBase.asOf!==base.asOf||jointBase.tickers.join('|')!==tickers.join('|'))throw Error('The joint benchmark model needs complete history through the forecast date.');
   const choice:ReturnType<typeof alternativeRisk>&Partial<Pick<ReturnType<typeof academicRisk>,'factors'|'specificVolatility'>>=settings.riskEstimator==='Fama–French 5 + momentum'
     ?academicRisk(payload,jointBase,allWeights,settings.academic!,settings.named,settings.selected,settings.shrinkage,settings.options)

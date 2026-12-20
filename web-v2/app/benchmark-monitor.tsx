@@ -4,7 +4,8 @@ import {useEffect,useMemo,useState} from 'react';
 import type {MarketPayload,PortfolioAnalytics} from '@/lib/analytics';
 import type {ExamplePortfolioResult} from '@/lib/example-portfolio';
 import type {HindsightRun} from '@/lib/hindsight-runs';
-import {monitorBenchmark,portfolioMonitoringHistory,type MonitoringHistory} from '@/lib/benchmark-monitor';
+import type {BenchmarkReport,BenchmarkRequest} from './benchmark-monitor.worker';
+import {portfolioMonitoringHistory,type MonitoringHistory} from '@/lib/benchmark-monitor';
 import {benchmarkChoices,validateBenchmark,type BenchmarkId,type BenchmarkResult} from '@/lib/tracking-benchmark';
 import {defaultRiskEstimator} from '@/lib/default-risk';
 import {defaultForecastOptions} from '@/lib/forecast-horizon';
@@ -23,12 +24,26 @@ export default function BenchmarkMonitor({active,payload,reference,history,portf
   const key=JSON.stringify([run?.id??portfolioName,benchmark,model,account.data?.dates,account.data?.curve]);
   useEffect(()=>{
     if(!active)return;
-    const controller=new AbortController();setReport({key,progress:0});
+    setReport({key,progress:0});
     if(!account.data)return;
-    const timer=setTimeout(()=>{void monitorBenchmark(payload,account.data!,benchmark,{riskEstimator:model,academic:payload.academicFactors??null,selected:[],shrinkage:null,options:{...defaultForecastOptions,sessions:21}},progress=>{if(!controller.signal.aborted)setReport({key,progress});},controller.signal)
-      .then(result=>{if(!controller.signal.aborted)setReport({key,result,progress:1});})
-      .catch(e=>{if(!controller.signal.aborted)setReport({key,error:e.message,progress:1});});},0);
-    return ()=>{clearTimeout(timer);controller.abort();};
+    const request:BenchmarkRequest={payload,history:account.data,benchmark,settings:{
+      riskEstimator:model,academic:payload.academicFactors??null,selected:[],shrinkage:null,
+      options:{...defaultForecastOptions,sessions:21}
+    }};
+    let worker:Worker|undefined,live=true;
+    const update=(report:BenchmarkReport)=>{
+      if(!live)return;
+      setReport({key,...report});
+      if(report.error||report.result){live=false;worker?.terminate();}
+    };
+    const fail=()=>update({progress:1,error:"Benchmark comparison failed. Change the benchmark or risk model to retry."});
+    try{
+      worker=new Worker(new URL('./benchmark-monitor.worker.ts',import.meta.url),{type:'module'});
+      worker.onmessage=({data}:MessageEvent<BenchmarkReport>)=>update(data);
+      worker.onerror=worker.onmessageerror=fail;
+      worker.postMessage(request);
+    }catch{fail();}
+    return ()=>{live=false;worker?.terminate();};
   },[active,key,account,payload,benchmark,model]);
   const current=report.key===key?report:null,error=account.error??current?.error;
   return <section className="benchmark-workspace">
@@ -37,7 +52,7 @@ export default function BenchmarkMonitor({active,payload,reference,history,portf
       <div className="optimizer-config-controls">
         <label>Portfolio or strategy<select aria-label="Benchmark portfolio or strategy" value={run?.id??''} onChange={e=>onSelect(e.target.value)}><option value="">{portfolioName} · portfolio history</option>{runs.slice().reverse().map(r=><option key={r.id} value={r.id}>{r.name} · {r.start} — {r.end}{r.portfolioName?` · ${r.portfolioName}`:''}</option>)}</select></label>
         <label>Benchmark<select aria-label="Monitoring benchmark" value={benchmark} onChange={e=>setBenchmark(validateBenchmark(e.target.value))}>{benchmarkChoices.map(b=><option key={b.id} value={b.id} disabled={!account.data?.holdings&&(b.id==='Current allocation'||b.id==='Equal weight')}>{b.label}</option>)}</select></label>
-        <label>Forecast risk model<select aria-label="Benchmark risk model" value={model} onChange={e=>setModel(e.target.value as typeof model)}><option>{defaultRiskEstimator}</option><option value="Ledoit–Wolf">Ledoit–Wolf · stock returns</option><option>CM-IEWMA</option></select></label>
+        <label>Forecast risk model<select aria-label="Benchmark risk model" value={model} onChange={e=>setModel(e.target.value as typeof model)}><option>{defaultRiskEstimator}</option><option value="Ledoit–Wolf">Ledoit–Wolf · stock returns</option><option value="CM-IEWMA">CM-IEWMA · stock returns</option></select></label>
         <span className="benchmark-horizon">Tracking error · 21-session scale</span>
       </div>
     </section>

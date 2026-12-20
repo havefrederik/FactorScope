@@ -384,7 +384,7 @@ const cmIewmaWarmup = 500;
 const cmIewmaMinimumPeriods = 63;
 
 type CovarianceExpertSnapshot = { covariance: number[][] };
-type PrecisionEvaluation = { factors: number[][][]; realizedReturn: number[] };
+type PrecisionEvaluation = { factors: number[][][]; realizedReturn: number[]; transformed: number[][] };
 
 function symmetrize(matrix: number[][]) {
   return matrix.map((row, i) => row.map((value, j) => (value + matrix[j][i]) / 2));
@@ -405,7 +405,8 @@ function choleskyLower(matrix: number[][]) {
   const n = matrix.length;
   const lower = Array.from({ length: n }, () => Array(n).fill(0));
   for (let row = 0; row < n; row++) for (let column = 0; column <= row; column++) {
-    const preceding = Array.from({ length: column }, (_, index) => lower[row][index] * lower[column][index]).reduce((sum, value) => sum + value, 0);
+    let preceding=0;
+    for(let k=0;k<column;k++)preceding+=lower[row][k]*lower[column][k];
     if (row === column) lower[row][column] = Math.sqrt(Math.max(matrix[row][row] - preceding, 1e-14));
     else lower[row][column] = (matrix[row][column] - preceding) / Math.max(lower[column][column], 1e-12);
   }
@@ -438,14 +439,14 @@ function combinationDerivatives(evaluations: PrecisionEvaluation[], weights: num
   const gradient = Array(expertCount).fill(0);
   const hessian = Array.from({ length: expertCount }, () => Array(expertCount).fill(0));
   evaluations.forEach((evaluation) => {
-    const combined = combineMatrices(evaluation.factors, weights);
-    const transformed = evaluation.factors.map((factor) => multiplyTransposeVector(factor, evaluation.realizedReturn));
+    const { transformed } = evaluation;
+    const diagonal = evaluation.factors[0].map((_,i) => evaluation.factors.reduce((s,f,k)=>s+weights[k]*f[i][i],0));
     const combinedReturn = transformed[0].map((_, asset) => transformed.reduce((sum, values, expert) => sum + weights[expert] * values[asset], 0));
     for (let first = 0; first < expertCount; first++) {
-      const diagonalGradient = evaluation.factors[first].reduce((sum, row, asset) => sum + row[asset] / Math.max(combined[asset][asset], 1e-12), 0);
+      const diagonalGradient = evaluation.factors[first].reduce((sum, row, asset) => sum + row[asset] / Math.max(diagonal[asset], 1e-12), 0);
       gradient[first] += diagonalGradient - transformed[first].reduce((sum, value, asset) => sum + value * combinedReturn[asset], 0);
       for (let second = 0; second < expertCount; second++) {
-        const diagonalCurvature = evaluation.factors[first].reduce((sum, row, asset) => sum + row[asset] * evaluation.factors[second][asset][asset] / Math.max(combined[asset][asset] ** 2, 1e-24), 0);
+        const diagonalCurvature = evaluation.factors[first].reduce((sum, row, asset) => sum + row[asset] * evaluation.factors[second][asset][asset] / Math.max(diagonal[asset] ** 2, 1e-24), 0);
         const quadraticCurvature = transformed[first].reduce((sum, value, asset) => sum + value * transformed[second][asset], 0);
         hessian[first][second] -= diagonalCurvature + quadraticCurvature;
       }
@@ -513,14 +514,14 @@ function fitCombinationWeights(evaluations: PrecisionEvaluation[]) {
 
 // Browser-safe reimplementation of Johansson et al.'s Apache-2.0 cvxcovariance
 // reference method: five IEWMA experts, likelihood combination, and a 10-day window.
-export function buildIewmaExpertSnapshots(assetReturns: number[][]) {
+export function buildIewmaExpertSnapshots(assetReturns: number[][], firstSnapshot=0) {
   const periods = Math.min(...assetReturns.map((series) => series.length));
   const assets = assetReturns.length;
   return cmIewmaPairs.map(([volatilityHalfLife, correlationHalfLife], expertIndex) => {
     const volatilityBeta = Math.exp(-Math.log(2) / volatilityHalfLife);
     const correlationBeta = Math.exp(-Math.log(2) / correlationHalfLife);
     let variances = Array(assets).fill(0);
-    let standardizedCovariance = Array.from({ length: assets }, () => Array(assets).fill(0));
+    const standardizedCovariance = Array.from({ length: assets }, () => Array<number>(assets).fill(0));
     const snapshots: CovarianceExpertSnapshot[] = [];
     for (let period = 0; period < periods; period++) {
       const realized = assetReturns.map((series) => series[period]);
@@ -532,18 +533,25 @@ export function buildIewmaExpertSnapshots(assetReturns: number[][]) {
       const volatility = variances.map((value) => Math.sqrt(Math.max(value, 1e-12)));
       const covarianceAge = period - (cmIewmaMinimumPeriods - 1);
       const standardized = realized.map((value, index) => value / volatility[index]);
-      const outer = standardized.map((first) => standardized.map((second) => first * second));
-      if (covarianceAge === 0) standardizedCovariance = outer;
-      else if (covarianceAge > 0) {
-        const adjustment = (1 - correlationBeta) / Math.max(1 - correlationBeta ** (covarianceAge + 1), 1e-12);
-        standardizedCovariance = standardizedCovariance.map((row, i) => row.map((value, j) => value + adjustment * (outer[i][j] - value)));
+      if(covarianceAge>=0){
+        const adjustment=(1-correlationBeta)/Math.max(1-correlationBeta**(covarianceAge+1),1e-12);
+        for(let i=0;i<assets;i++){
+          const row=standardizedCovariance[i];
+          for(let j=0;j<assets;j++){
+            const product=standardized[i]*standardized[j];
+            row[j]=covarianceAge===0?product:row[j]+adjustment*(product-row[j]);
+          }
+        }
       }
+      // Every observation updates the EWMA state. A single-date forecast only
+      // needs matrices for its likelihood window and any requested comparison.
+      if(period<firstSnapshot)continue;
       const correlation = covarianceAge >= 0
         ? standardizedCovariance.map((row, i) => row.map((value, j) => value / Math.sqrt(Math.max(standardizedCovariance[i][i] * standardizedCovariance[j][j], 1e-16))))
         : standardizedCovariance.map((row, i) => row.map((_, j) => i === j ? 1 : 0));
       const covarianceMatrix = correlation.map((row, i) => row.map((value, j) => value * volatility[i] * volatility[j]));
       if (expertIndex === 0) covarianceMatrix.forEach((row, index) => { row[index] *= 1.05; });
-      snapshots.push({ covariance: covarianceMatrix });
+      snapshots[period]={ covariance: covarianceMatrix };
     }
     return snapshots;
   });
@@ -561,10 +569,9 @@ function forecastFromIewmaExperts(assetReturns: number[][], experts: CovarianceE
   const firstEvaluation = Math.max(1, lastObservedPeriod - cmIewmaWindow + 1);
   const evaluations: PrecisionEvaluation[] = [];
   for (let realizedPeriod = firstEvaluation; realizedPeriod <= lastObservedPeriod; realizedPeriod++) {
-    evaluations.push({
-      factors: cmIewmaPairs.map((_, expert) => precisionAt(expert, realizedPeriod - 1)),
-      realizedReturn: assetReturns.map((series) => series[realizedPeriod]),
-    });
+    const factors=cmIewmaPairs.map((_, expert) => precisionAt(expert, realizedPeriod - 1));
+    const realizedReturn=assetReturns.map(series=>series[realizedPeriod]);
+    evaluations.push({factors,realizedReturn,transformed:factors.map(f=>multiplyTransposeVector(f,realizedReturn))});
   }
   const weights = fitCombinationWeights(evaluations);
   const combinedPrecisionFactor = combineMatrices(cmIewmaPairs.map((_, expert) => precisionAt(expert, lastObservedPeriod)), weights);
@@ -580,7 +587,7 @@ export function forecastCombinedIewmaCovariance(assetReturns: number[][], lastOb
   return forecastFromIewmaExperts(assetReturns, buildIewmaExpertSnapshots(assetReturns), lastObservedPeriod);
 }
 
-export function buildCovarianceForecast(payload: MarketPayload, holdings: AnalyticsHolding[], asOf?: string, includeCandidates=false): CovarianceForecastAnalytics | null {
+export function buildCovarianceForecast(payload: MarketPayload, holdings: AnalyticsHolding[], asOf?: string, includeCandidates=false, withReferences=true): CovarianceForecastAnalytics | null {
   const total = holdings.reduce((sum, holding) => sum + holding.value, 0);
   const active = holdings.filter((holding) => holding.ticker !== "CASH" && (includeCandidates||holding.value !== 0) && payload.series[holding.ticker]);
   if (!active.length || total <= 0) return null;
@@ -591,17 +598,18 @@ export function buildCovarianceForecast(payload: MarketPayload, holdings: Analyt
   const assetReturns = prices.map(returns);
   const observations = Math.min(...assetReturns.map((series) => series.length));
   if (observations <= cmIewmaWarmup) return null;
-  const predict = createCombinedIewmaPredictor(assetReturns);
+  const firstSnapshot=observations-1-cmIewmaWindow-(withReferences?1:0);
+  const predict = createCombinedIewmaPredictor(assetReturns,buildIewmaExpertSnapshots(assetReturns,firstSnapshot));
   const forecast = predict(observations - 1);
   const covarianceMatrix = forecast.covarianceMatrix;
   const portfolioWeights = active.map((holding) => holding.value / total);
   const tickers = active.map(holding => holding.ticker);
-  const references: CovarianceReference[] = [63, 126, 252].map(window => {
+  const references: CovarianceReference[] = (withReferences?[63, 126, 252]:[]).map(window => {
     const recent = assetReturns.map(series => series.slice(-window));
     const matrix = recent.map(first => recent.map(second => 252 * covariance(first, second)));
     return { id: `historical-${window}`, label: `${window}-session historical estimate`, asOf: dates.at(-1)!, startDate: dates[dates.length - window], observations: window, ...summarizeCovariance(matrix, tickers, portfolioWeights) };
   });
-  if (observations > cmIewmaWarmup + 1) {
+  if (withReferences && observations > cmIewmaWarmup + 1) {
     references.push({ id: "previous", label: "Previous-session forecast", asOf: dates.at(-2)!, startDate: null, observations: observations - 1, ...summarizeCovariance(predict(observations - 2).covarianceMatrix, tickers, portfolioWeights) });
   }
   return {

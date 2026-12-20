@@ -1,5 +1,6 @@
 "use client";
 
+import {useCmForecast} from "./use-cm-forecast";
 import {openMethodology} from "./methodology-link";
 import {defaultRiskEstimator,defaultRiskForecast} from "@/lib/default-risk";
 import {withPublishedFactors,type AcademicFactors} from '@/lib/academic-factors';
@@ -44,7 +45,7 @@ import PortfolioComparisonWorkspace, {type ComparisonDraft} from "./portfolio-co
 import FactorExposureChart from "./factor-exposure-chart";
 import { buildExamplePortfolio, exampleHoldingsSnapshot } from "@/lib/example-portfolio";
 import { publishedMarketNeutralFund } from "@/lib/published-fund";
-import { averagePairwiseCorrelation, buildAnalytics, buildCovarianceForecast, buildFactorModel, buildPortfolioDecomposition, buildRiskTargetSnapshot, buildRiskTargetStrategy, buildSecurityDrilldown,  pairwiseCorrelationAnalysis, rollingAveragePairwiseCorrelation, rollingPairwiseCorrelation, type CovarianceForecastAnalytics, type FactorAnalytics, type FactorModelAnalytics, type MarketPayload, type PairwiseCorrelationDetail, type PortfolioAnalytics, type RiskTargetSnapshot, type RollingCorrelationPoint, type SecurityDrilldownAnalytics, type StrategyBacktestAnalytics, type StrategyRebalanceFrequency } from "@/lib/analytics";
+import { averagePairwiseCorrelation, buildAnalytics, buildFactorModel, buildPortfolioDecomposition, buildRiskTargetSnapshot, buildRiskTargetStrategy, buildSecurityDrilldown,  pairwiseCorrelationAnalysis, rollingAveragePairwiseCorrelation, rollingPairwiseCorrelation, type CovarianceForecastAnalytics, type FactorAnalytics, type FactorModelAnalytics, type MarketPayload, type PairwiseCorrelationDetail, type PortfolioAnalytics, type RiskTargetSnapshot, type RollingCorrelationPoint, type SecurityDrilldownAnalytics, type StrategyBacktestAnalytics, type StrategyRebalanceFrequency } from "@/lib/analytics";
 
 type Holding = { ticker: string; name: string; sector: string; value: number; beta: number; vol: number; risk: number };
 type View = "Historical replay" | "Benchmarks" | "Hedge Support" | "Overview" | "What-if analysis" | "Test results" | "Optimizer" | "Strategy Analysis" | "Risk Analysis" | "Security Analysis" | "Performance" | "Scenario Lab" | "Methodology";
@@ -642,8 +643,6 @@ export default function Home() {
   }
   const [portfolioName,setPortfolioName]=useState(diversificationName);
   const [optimizerProposal,setOptimizerProposal]=useState<{weights:Record<string,number>;snapshot:ConstructionSnapshot;signature:string;id:number}|null>(null);
-  const [addingSecurity,setAddingSecurity]=useState(false);
-  const [securitySearch,setSecuritySearch]=useState("");
   const [statisticalDate,setStatisticalDate]=useState("");
   const [riskTab,setRiskTab]=useState<RiskTab>("Risk & Correlation Forecast");
   const [performanceTab,setPerformanceTab]=useState<"Overview"|"Event Analysis">("Overview");
@@ -658,7 +657,15 @@ export default function Home() {
   const [aiCoverageError,setAiCoverageError]=useState("");
   const [aiCoverageRetry,setAiCoverageRetry]=useState(0);
   const [shortBorrowRate,setShortBorrowRate]=useState(1);
-  const editorRef=useRef<HTMLDivElement|null>(null);
+  const editorOrigin=useRef(0);
+  const editorToggle=useRef<HTMLButtonElement>(null);
+  function closeEditor(){
+    setEditing(false);
+    requestAnimationFrame(()=>{
+      editorToggle.current?.focus({preventScroll:true});
+      window.scrollTo({top:editorOrigin.current,behavior:"instant"});
+    });
+  }
   const marketRequest=useRef(0);
   const marketAbort=useRef<AbortController|null>(null);
 
@@ -740,12 +747,13 @@ export default function Home() {
     catch(e){return {forecast:null,error:(e as Error).message};}
   },[needsRisk,marketData,holdings,total,riskAsOf,includeCandidates,matrixView]);
   const covarianceForecast=overviewRisk.forecast;
+  const cm=useCmForecast(optimizerRiskEstimator==="CM-IEWMA"&&optimizerWorkspaceActive&&needsRisk?marketData:null,holdings,riskAsOf,"optimizer");
   const optimizerBaseForecast=useMemo(()=>{
     if(!optimizerWorkspaceActive||!marketData||!needsRisk)return null;
-    if(optimizerRiskEstimator==="CM-IEWMA")return buildCovarianceForecast(marketData,holdings,riskAsOf,true);
+    if(optimizerRiskEstimator==="CM-IEWMA")return cm.result?.forecast??null;
     if(includeCandidates)return covarianceForecast;
     try{return defaultRiskForecast(marketData,holdings,riskAsOf,true);}catch{return null;}
-  },[marketData,holdings,riskAsOf,optimizerWorkspaceActive,optimizerRiskEstimator,includeCandidates,covarianceForecast,needsRisk]);
+  },[marketData,holdings,riskAsOf,optimizerWorkspaceActive,optimizerRiskEstimator,includeCandidates,covarianceForecast,needsRisk,cm.result]);
   const overviewRiskSummary=!isPublishedFund&&<OverviewRiskSummary forecast={overviewRisk.forecast} error={overviewRisk.error} holdings={holdings} capital={total} onSelectTicker={setDrilldownTicker} onMethodology={()=>openMethodology("risk-summary")}/>;
   const riskTargetSnapshot=useMemo(()=>view==="Strategy Analysis"&&marketData&&covarianceForecast&&!hasShort&&!isPublishedFund?buildRiskTargetSnapshot(marketData,holdings,covarianceForecast,{targetVolatility:strategyTargetVolatility,targetBeta:strategyTargetBeta,maxPosition:strategyMaxPosition}):null,[view,marketData,holdings,covarianceForecast,hasShort,isPublishedFund,strategyTargetVolatility,strategyTargetBeta,strategyMaxPosition]);
   const strategyAnalytics = useMemo(() => marketData && !hasShort && !isPublishedFund && view==="Strategy Analysis" && covarianceForecast ? buildRiskTargetStrategy(marketData, holdings, { eligible:covarianceForecast.tickers,...deferredStrategyConfig, startDate: analysisStart || undefined, endDate: analysisEnd || undefined, lookback: 126, transactionCostBps: 10 }) : null, [marketData, holdings, hasShort, isPublishedFund,view,covarianceForecast, deferredStrategyConfig, analysisStart, analysisEnd]);
@@ -819,33 +827,23 @@ export default function Home() {
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [drilldownTicker]);
-  useEffect(() => {
-    if(!editing)return;
-    const frame=requestAnimationFrame(()=>editorRef.current?.scrollIntoView({behavior:"smooth",block:"start"}));
-    return()=>cancelAnimationFrame(frame);
-  },[editing]);
-
-  function applySecurityValue(items: Holding[], ticker: string, requestedValue: number) {
-    if(ticker==="CASH")return items;
-    const targetValue=Number.isFinite(requestedValue)?requestedValue:0;
-    const currentValue=items.find(item=>item.ticker===ticker)?.value??0;
-    const delta=targetValue-currentValue;
-    const hasCash=items.some(item=>item.ticker==="CASH");
-    const next=items.map(item=>item.ticker===ticker?{...item,value:targetValue}:item.ticker==="CASH"?{...item,value:item.value-delta}:item);
-    return hasCash?next:[...next,{ticker:"CASH",name:"Cash (residual)",sector:"Cash",value:-delta,beta:0,vol:0,risk:0}];
+  function applyEdits(next:Holding[],cost:number,borrow:number){
+    if(isReadOnlyPortfolio){
+      // A strategy is a dated account. Only an explicit edit creates a static copy.
+      const url=new URL(window.location.href);
+      url.searchParams.delete("portfolio");
+      window.history.replaceState(window.history.state,"",url);
+      setBaselineHoldings(holdings.map(item=>({...item})));
+      setActiveSaved(null);
+      setPortfolioSource("uploaded");
+      setPortfolioName("My portfolio");
+    }
+    setHoldings(next);
+    setExecutionCostBps(cost);
+    setShortBorrowRate(borrow);
+    setPortfolioError(null);
+    closeEditor();
   }
-  function updateValue(ticker: string, value: number) { setHoldings(items=>applySecurityValue(items,ticker,value)); }
-  function updateWeight(ticker: string, percent: number) { setHoldings(items => {
-    const portfolioTotal=items.reduce((sum,item)=>sum+item.value,0); if(portfolioTotal<=0)return items;
-    const targetWeight=(Number.isFinite(percent)?percent:0)/100;
-    return applySecurityValue(items,ticker,portfolioTotal*targetWeight);
-  }); }
-  function normalizeInvested(){setHoldings(items=>{const portfolioTotal=items.reduce((sum,item)=>sum+item.value,0);const securities=items.filter(item=>item.ticker!=="CASH");const signed=securities.reduce((sum,item)=>sum+item.value,0);const gross=securities.reduce((sum,item)=>sum+Math.abs(item.value),0);const containsShort=securities.some(item=>item.value<0);if(portfolioTotal<=0)return items;if(containsShort){if(gross<=0)return items;const scale=portfolioTotal*2/gross;const scaled=securities.map(item=>({...item,value:item.value*scale}));const net=scaled.reduce((sum,item)=>sum+item.value,0);return [...scaled,{ticker:"CASH",name:"Cash and collateral",sector:"Cash",value:portfolioTotal-net,beta:0,vol:0,risk:0}]}if(signed<=0)return items;const scale=portfolioTotal/signed;return items.map(item=>item.ticker==="CASH"?{...item,value:0}:{...item,value:item.value*scale})})}
-  function updateTicker(previous: string, ticker: string) { const next=ticker.toUpperCase().trim(); if(next) setHoldings(items=>items.map(item=>item.ticker===previous?{...item,ticker:next,name:item.name===previous?next:item.name}:item)); }
-  function updateName(ticker: string, name: string) { setHoldings(items=>items.map(item=>item.ticker===ticker?{...item,name:name.trim()||ticker}:item)); }
-  function remove(ticker: string) { if(ticker==="CASH")return;setHoldings(items=>{const removed=items.find(item=>item.ticker===ticker)?.value??0;const remaining=items.filter(item=>item.ticker!==ticker);return remaining.some(item=>item.ticker==="CASH")?remaining.map(item=>item.ticker==="CASH"?{...item,value:item.value+removed}:item):[...remaining,{ticker:"CASH",name:"Cash (residual)",sector:"Cash",value:removed,beta:0,vol:0,risk:0}]}); }
-  function addSecurity(rawTicker:string) {const ticker=rawTicker.trim().toUpperCase();if(!/^[A-Z][A-Z0-9.-]{0,9}$/.test(ticker)){setPortfolioError("Enter a valid US ticker symbol.");return}if(holdings.some(item=>item.ticker===ticker)){setPortfolioError(`${ticker} is already in the portfolio.`);return}const match=stockCatalog.find(item=>item[0]===ticker);const added:Holding={ticker,name:match?.[1]??ticker,sector:match?.[2]??"Unclassified",value:0,beta:1,vol:25,risk:2};setHoldings(items=>[...items.filter(item=>item.ticker!=="CASH"),added,...items.filter(item=>item.ticker==="CASH")]);setAddingSecurity(false);setSecuritySearch("");setPortfolioError(null)}
-  function saveBaseline(){setBaselineHoldings(holdings.map(item=>({...item})));}
   function loadDemo(key:DemoKey){rememberWorkingCopy();const url=new URL(window.location.href);url.searchParams.set("portfolio",key);window.history.replaceState(null,"",url);setExampleFirstMonth("");setAnalysisEnd("");setAnalysisStart("");const next=key==="diversification"?diversificationSeed:key==="ai"?aiPortfolioSeed:key==="published-market-neutral"?publishedMarketNeutralSeed:key==="published-dow"?publishedDowSeed:key==="example"?exampleSeed:equitySeed;setDemoKey(key);setHoldings(next.map(item=>({...item})));setBaselineHoldings(next.map(item=>({...item})));setPortfolioSource("demo");setPortfolioName(key==="diversification"?diversificationName:key==="ai"?"AI Theme Portfolio":key==="published-market-neutral"?"AQR Equity Market Neutral":key==="published-dow"?"Published Dow Strategy":key==="example"?"US Equity · hindsight":"US Equity Portfolio");setPortfolioError(null);setWorkspaceTicker(null);setDrilldownTicker(null);setEditing(false)}
   useEffect(()=>{const key=new URLSearchParams(window.location.search).get("portfolio");if(key==="ai"||key==="example")loadDemo(key);setRouteReady(true);},[]);
   function resetDemo(){loadDemo(demoKey)}
@@ -882,6 +880,7 @@ export default function Home() {
     setKeepSetup(false);
     setHoldings(portfolio);
     setBaselineHoldings(portfolio.map(item => ({...item})));
+    editorOrigin.current=0;
     setEditing(true);
     setPortfolioSource("uploaded");
     setPortfolioName(file.name.replace(/\.csv$/i, ""));
@@ -964,7 +963,14 @@ export default function Home() {
         <span className="toolbar-holdings">{(isAI&&view==="Overview"&&overviewSnapshot?overviewSnapshot.holdings:holdings).filter(h=>h.ticker!=="CASH"&&h.value!==0).length} positions · USD{hasShort?` · ${(grossExposure/Math.max(total,1)*100).toFixed(0)}% gross`:""}</span>
         <div className="portfolio-tools">
           {primarySection==="Portfolio Construction"&&<button onClick={()=>downloadHoldings(overviewData,holdings,portfolioName,analysisEnd)}>Export holdings ↓</button>}
-          {!isPublishedFund&&<button onClick={()=>{if(isReadOnlyPortfolio){setActiveSaved(null);setHoldings(holdings.map(h=>({...h})));setBaselineHoldings(holdings.map(h=>({...h})));setPortfolioSource("uploaded");setPortfolioName("My portfolio");setView("Optimizer");setEditing(true);}else setEditing(current=>!current);}}>{isReadOnlyPortfolio?"Customize portfolio":editing?"Close editor":"Edit portfolio"}</button>}
+          {!isPublishedFund&&!isArchivedPortfolio&&<button ref={editorToggle} type="button"
+            aria-expanded={editing} aria-controls="portfolio-editor"
+            disabled={!editing&&(isResearch||isAI||isExample)&&!overviewSnapshot}
+            onClick={()=>{
+              if(editing)return closeEditor();
+              editorOrigin.current=window.scrollY;
+              setEditing(true);
+            }}>{editing?"Close editor":isReadOnlyPortfolio?"Customize portfolio":"Edit portfolio"}</button>}
           <button type="button" onClick={()=>openUpload("holdings")}><Icon name="upload"/>Upload CSV</button>
           {activeSaved?<button onClick={deleteSelected}>Delete portfolio</button>:<button onClick={resetDemo}>Reset demo</button>}
         </div>
@@ -1005,14 +1011,12 @@ export default function Home() {
             return <button key={tab} role="tab" aria-selected={selected} tabIndex={selected?0:-1} className={selected?"active":""} onClick={()=>setView(target)}>{tab}</button>
           })}
         </div>}
+        {primarySection!=="About" && editing && !isPublishedFund && !isArchivedPortfolio &&
+          <PortfolioEditor key={JSON.stringify([portfolioName,portfolioSource,holdings])}
+            initial={holdings} cost={executionCostBps} borrow={shortBorrowRate}
+            onCancel={closeEditor} onApply={applyEdits}
+            onBaseline={isReadOnlyPortfolio?undefined:()=>setBaselineHoldings(holdings.map(item=>({...item})))}/>}
         {isArchivedPortfolio&&primarySection!=="About"?<PublishedDowPortfolio/>:(isResearch||isExample||isAI)&&primarySection!=="About"&&(view==="Overview"||!overviewSnapshot)?exampleWorkspace:<>
-        {primarySection!=="About" && editing && !isPublishedFund && !isReadOnlyPortfolio && <div className="editor-panel" ref={editorRef}>
-          <div className="panel-head"><div><span className="kicker">PORTFOLIO BUILDER</span><h2>Edit positions</h2></div><div className="panel-actions"><button className="secondary-action" onClick={saveBaseline}>Save current as baseline</button><button className="secondary-action" onClick={normalizeInvested}>{hasShort?"Normalize to 200% gross":"Normalize invested to 100%"}</button><button onClick={()=>setAddingSecurity(current=>!current)}><Icon name="plus" /> Add security</button></div></div>
-          {addingSecurity&&<div className="security-picker"><label><span>SEARCH BY TICKER OR COMPANY</span><input autoFocus value={securitySearch} onChange={event=>setSecuritySearch(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")addSecurity(securitySearch)}} placeholder="Try META, Broadcom or JPMorgan"/></label><div className="security-picker-results">{stockCatalog.filter(item=>!holdings.some(holding=>holding.ticker===item[0])&&(!securitySearch.trim()||`${item[0]} ${item[1]}`.toLowerCase().includes(securitySearch.trim().toLowerCase()))).slice(0,8).map(item=><button key={item[0]} onClick={()=>addSecurity(item[0])}><strong>{item[0]}</strong><span>{item[1]}</span><em>{item[2]}</em></button>)}{securitySearch.trim()&&!stockCatalog.some(item=>item[0]===securitySearch.trim().toUpperCase())&&<button className="add-custom-security" onClick={()=>addSecurity(securitySearch)}><strong>ADD {securitySearch.trim().toUpperCase()}</strong><span>Use typed Yahoo Finance ticker</span><em>Verify after loading</em></button>}</div></div>}
-          <div className="editor-grid"><span>TICKER</span><span>NAME</span><span>MARKET VALUE</span><span>WEIGHT</span><span />
-            {holdings.map((h,index) => {const isCash=h.ticker==="CASH";return <div className={`edit-row ${isCash?"cash-row":""}`} key={`${h.ticker}-${index}`}><input className="ticker-input" defaultValue={h.ticker} disabled={isCash} onBlur={e=>updateTicker(h.ticker,e.target.value)}/><input className="name-input" value={isCash?(hasShort?"Cash and collateral":"Cash (residual)"):h.name} disabled={isCash} onChange={e=>updateName(h.ticker,e.target.value)}/><label>$ <input value={Math.round(h.value*100)/100} readOnly={isCash} onChange={e => updateValue(h.ticker, Number(e.target.value))} /></label><label className="weight-field"><input key={`${h.ticker}-${(h.value/Math.max(total,1)).toFixed(6)}`} value={isCash?(h.value/Math.max(total,1)*100).toFixed(2):undefined} defaultValue={isCash?undefined:(h.value / Math.max(total,1) * 100).toFixed(2)} readOnly={isCash} onBlur={e=>updateWeight(h.ticker,Number(e.target.value))} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}} aria-label={`${h.ticker} portfolio weight`}/><span>%</span>{!isCash&&<button type="button" className={`position-side ${h.value<0?"is-short":""}`} aria-label={`Change ${h.ticker} position side`} onClick={()=>updateValue(h.ticker,h.value<0?Math.abs(h.value):-(Math.abs(h.value)||total*.01))}>{h.value<0?"Short":"Long"}</button>}</label><button aria-label={`Remove ${h.ticker}`} disabled={isCash} onClick={() => remove(h.ticker)}>×</button></div>})}
-          </div>{hasShort?<><div className="allocation-summary exposure-summary"><span><b>LONG</b>{(longExposure/Math.max(total,1)*100).toFixed(1)}%</span><span><b>SHORT</b>{(shortExposure/Math.max(total,1)*100).toFixed(1)}%</span><span><b>GROSS</b>{(grossExposure/Math.max(total,1)*100).toFixed(1)}%</span><span><b>NET</b>{(invested/Math.max(total,1)*100).toFixed(1)}%</span><span><b>CASH / COLLATERAL</b>{money(total-invested)}</span></div><div className="cost-assumptions"><label><span>EXECUTION COST</span><input type="number" min="0" step="1" value={executionCostBps} onChange={event=>setExecutionCostBps(Math.max(0,Number(event.target.value)||0))}/><b>bps</b></label><label><span>SHORT BORROW</span><input type="number" min="0" step=".1" value={shortBorrowRate} onChange={event=>setShortBorrowRate(Math.max(0,Number(event.target.value)||0))}/><b>% p.a.</b></label></div></>:<div className="allocation-summary"><span><b>INVESTED</b>{(invested/Math.max(total,1)*100).toFixed(1)}%</span><span className={(total-invested)<0?"leveraged":""}><b>{(total-invested)<0?"BORROWED CASH":"CASH RESIDUAL"}</b>{money(total-invested)} · {((total-invested)/Math.max(total,1)*100).toFixed(1)}%</span></div>}<div className={`editor-foot ${portfolioError?"editor-error":""}`}>{portfolioError??(hasShort?"Positive values are long positions; negative values are shorts. Dollar or weight edits change only that security and cash/collateral. Costs are explicit assumptions, not embedded in Yahoo prices.":"Changing a security’s dollars or weight changes only that position and the cash residual. Other security weights remain untouched. Negative cash represents an over-allocated portfolio; normalize only when you choose to.")}</div>
-        </div>}
 
         {primarySection!=="About"&&<PortfolioDataNotice holdings={matrixView||positionView||view==="Security Analysis"||view==="Strategy Analysis"?holdings.filter(h=>h.value!==0):holdings} missingPrices={view==="Scenario Lab"||view==="Hedge Support"||view==="Test results"?[]:view==="Overview"&&overviewRisk.forecast?missingHoldings.filter(ticker=>overviewRisk.forecast!.tickers.includes(ticker)):missingHoldings} riskTickers={noticeForecast?.tickers} error={dataError} invalidRequest={dataErrorKind==="request"} onRetry={loadMarketData}/> }
         <div className={primarySection === "About" ? "page-head about-page-head" : "sr-only"}>
@@ -1053,7 +1057,7 @@ export default function Home() {
         {view === "Scenario Lab" && marketData && <ScenarioLab forecast={covarianceForecast} mode={scenarioMode} setMode={setScenarioMode} market={marketShock} setMarket={setMarketShock} tech={techShock} setTech={setTechShock} total={total} holdings={holdings} payload={marketData} />}
         {view === "Methodology" && <AboutMethodology/>}
         </>}
-        {optimizerWorkspaceActive && marketData && (!(isResearch||isAI||isExample)||overviewSnapshot) && <div hidden={view!=="Optimizer"}><PortfolioOptimizer showCoverageNotice={false} useResearchLimits={isResearch} runs={testRuns} onRunsChange={updateTestRuns} onReviewRun={reviewTest} portfolioName={portfolioName} forecastBook={forecastBook} onUploadForecasts={()=>openUpload("forecasts")} historyTestOpen={historyTestOpen} onHistoryTestOpenChange={setHistoryTestOpen} history={overviewData} referenceHistory={overviewData?.analytics??analytics} key={bookKey} holdings={holdings} payload={marketData} forecast={optimizerBaseForecast} riskEstimator={optimizerRiskEstimator} setRiskEstimator={setOptimizerRiskEstimator} onAsOfChange={setAnalysisEnd} onSelectTicker={setDrilldownTicker}
+        {optimizerWorkspaceActive && marketData && (!(isResearch||isAI||isExample)||overviewSnapshot) && <div hidden={view!=="Optimizer"}><PortfolioOptimizer showCoverageNotice={false} useResearchLimits={isResearch} runs={testRuns} onRunsChange={updateTestRuns} onReviewRun={reviewTest} portfolioName={portfolioName} forecastBook={forecastBook} onUploadForecasts={()=>openUpload("forecasts")} historyTestOpen={historyTestOpen} onHistoryTestOpenChange={setHistoryTestOpen} history={overviewData} referenceHistory={overviewData?.analytics??analytics} key={bookKey} holdings={holdings} payload={marketData} forecast={optimizerBaseForecast??covarianceForecast} cm={cm} riskEstimator={optimizerRiskEstimator} setRiskEstimator={setOptimizerRiskEstimator} onAsOfChange={setAnalysisEnd} onSelectTicker={setDrilldownTicker}
           onExecutionChange={executionBps=>setOptimizerProposal(prev=>prev?{...prev,snapshot:{...prev.snapshot,executionBps}}:null)}
           onInvalidate={()=>{if(optimizerProposal){setOptimizerProposal(null);setDraft(undefined);}}}
           onApply={(weights,snapshot)=>{
@@ -1070,6 +1074,82 @@ export default function Home() {
   );
 }
 
+
+
+function PortfolioEditor({initial,cost,borrow,onCancel,onApply,onBaseline}:{
+  initial:Holding[];cost:number;borrow:number;onCancel:()=>void;
+  onApply:(items:Holding[],cost:number,borrow:number)=>void;onBaseline?:()=>void;
+}){
+  // Changes stay local to the editor. Cancelling unmounts only this component.
+  const [holdings,setHoldings]=useState(initial);
+  const [pendingInput,setPendingInput]=useState(false);
+  const [executionCostBps,setExecutionCostBps]=useState(cost);
+  const [shortBorrowRate,setShortBorrowRate]=useState(borrow);
+  const [portfolioError,setPortfolioError]=useState<string|null>(null);
+  const [addingSecurity,setAddingSecurity]=useState(false);
+  const [securitySearch,setSecuritySearch]=useState("");
+  const editorRef=useRef<HTMLDivElement|null>(null);
+  useEffect(()=>{
+    const frame=requestAnimationFrame(()=>editorRef.current?.scrollIntoView({behavior:"smooth",block:"start"}));
+    return()=>cancelAnimationFrame(frame);
+  },[]);
+  const total=holdings.reduce((sum,h)=>sum+h.value,0);
+  const stocks=holdings.filter(h=>h.ticker!=="CASH");
+  const longExposure=stocks.reduce((sum,h)=>sum+Math.max(0,h.value),0);
+  const shortExposure=stocks.reduce((sum,h)=>sum+Math.max(0,-h.value),0);
+  const grossExposure=longExposure+shortExposure;
+  const invested=longExposure-shortExposure;
+  const hasShort=shortExposure>.5;
+  const changed=pendingInput||cost!==executionCostBps||borrow!==shortBorrowRate||
+    holdings.length!==initial.length||holdings.some((h,i)=>
+      h.ticker!==initial[i].ticker||h.name!==initial[i].name||h.value!==initial[i].value);
+  function applySecurityValue(items: Holding[], ticker: string, requestedValue: number) {
+    if(ticker==="CASH")return items;
+    const targetValue=Number.isFinite(requestedValue)?requestedValue:0;
+    const currentValue=items.find(item=>item.ticker===ticker)?.value??0;
+    const delta=targetValue-currentValue;
+    if(!delta)return items;
+    const hasCash=items.some(item=>item.ticker==="CASH");
+    const next=items.map(item=>item.ticker===ticker?{...item,value:targetValue}:item.ticker==="CASH"?{...item,value:item.value-delta}:item);
+    return hasCash?next:[...next,{ticker:"CASH",name:"Cash (residual)",sector:"Cash",value:-delta,beta:0,vol:0,risk:0}];
+  }
+  function updateValue(ticker: string, value: number) { setHoldings(items=>applySecurityValue(items,ticker,value)); }
+  function updateWeight(ticker: string, percent: number) { setHoldings(items => {
+    const portfolioTotal=items.reduce((sum,item)=>sum+item.value,0); if(portfolioTotal<=0)return items;
+    const targetWeight=(Number.isFinite(percent)?percent:0)/100;
+    return applySecurityValue(items,ticker,portfolioTotal*targetWeight);
+  }); }
+  function normalizeInvested(){setHoldings(items=>{const portfolioTotal=items.reduce((sum,item)=>sum+item.value,0);const securities=items.filter(item=>item.ticker!=="CASH");const signed=securities.reduce((sum,item)=>sum+item.value,0);const gross=securities.reduce((sum,item)=>sum+Math.abs(item.value),0);const containsShort=securities.some(item=>item.value<0);if(portfolioTotal<=0)return items;if(containsShort){if(gross<=0)return items;const scale=portfolioTotal*2/gross;const scaled=securities.map(item=>({...item,value:item.value*scale}));const net=scaled.reduce((sum,item)=>sum+item.value,0);return [...scaled,{ticker:"CASH",name:"Cash and collateral",sector:"Cash",value:portfolioTotal-net,beta:0,vol:0,risk:0}]}if(signed<=0)return items;const scale=portfolioTotal/signed;return items.map(item=>item.ticker==="CASH"?{...item,value:0}:{...item,value:item.value*scale})})}
+  function updateTicker(previous: string, ticker: string) { const next=ticker.toUpperCase().trim(); if(next) setHoldings(items=>items.map(item=>item.ticker===previous?{...item,ticker:next,name:item.name===previous?next:item.name}:item)); }
+  function updateName(ticker: string, name: string) { setHoldings(items=>items.map(item=>item.ticker===ticker?{...item,name:name.trim()||ticker}:item)); }
+  function remove(ticker: string) { if(ticker==="CASH")return;setHoldings(items=>{const removed=items.find(item=>item.ticker===ticker)?.value??0;const remaining=items.filter(item=>item.ticker!==ticker);return remaining.some(item=>item.ticker==="CASH")?remaining.map(item=>item.ticker==="CASH"?{...item,value:item.value+removed}:item):[...remaining,{ticker:"CASH",name:"Cash (residual)",sector:"Cash",value:removed,beta:0,vol:0,risk:0}]}); }
+  function addSecurity(rawTicker:string) {const ticker=rawTicker.trim().toUpperCase();if(!/^[A-Z][A-Z0-9.-]{0,9}$/.test(ticker)){setPortfolioError("Enter a valid US ticker symbol.");return}if(holdings.some(item=>item.ticker===ticker)){setPortfolioError(`${ticker} is already in the portfolio.`);return}const match=stockCatalog.find(item=>item[0]===ticker);const added:Holding={ticker,name:match?.[1]??ticker,sector:match?.[2]??"Unclassified",value:0,beta:1,vol:25,risk:2};setHoldings(items=>[...items.filter(item=>item.ticker!=="CASH"),added,...items.filter(item=>item.ticker==="CASH")]);setAddingSecurity(false);setSecuritySearch("");setPortfolioError(null)}
+  return (
+    <div id="portfolio-editor" className="editor-panel" ref={editorRef}>
+      <div className="panel-head">
+        <h2>Edit positions</h2>
+        <div className="panel-actions">
+          {onBaseline&&<button className="secondary-action" disabled={changed} onClick={onBaseline}>Save current as baseline</button>}
+          <button className="secondary-action" onClick={normalizeInvested}>{hasShort?"Normalize to 200% gross":"Normalize invested to 100%"}</button>
+          <button className="secondary-action" onClick={()=>setAddingSecurity(current=>!current)}><Icon name="plus" /> Add security</button>
+          <button className="secondary-action" onClick={onCancel}>Cancel</button>
+          <button disabled={!changed} onClick={()=>onApply(holdings,executionCostBps,shortBorrowRate)}>Apply changes</button>
+        </div>
+      </div>
+      {addingSecurity&&<div className="security-picker"><label><span>SEARCH BY TICKER OR COMPANY</span><input autoFocus value={securitySearch} onChange={event=>setSecuritySearch(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")addSecurity(securitySearch)}} placeholder="Try META, Broadcom or JPMorgan"/></label><div className="security-picker-results">{stockCatalog.filter(item=>!holdings.some(holding=>holding.ticker===item[0])&&(!securitySearch.trim()||`${item[0]} ${item[1]}`.toLowerCase().includes(securitySearch.trim().toLowerCase()))).slice(0,8).map(item=><button key={item[0]} onClick={()=>addSecurity(item[0])}><strong>{item[0]}</strong><span>{item[1]}</span><em>{item[2]}</em></button>)}{securitySearch.trim()&&!stockCatalog.some(item=>item[0]===securitySearch.trim().toUpperCase())&&<button className="add-custom-security" onClick={()=>addSecurity(securitySearch)}><strong>ADD {securitySearch.trim().toUpperCase()}</strong><span>Use typed Yahoo Finance ticker</span><em>Verify after loading</em></button>}</div></div>}
+      <div className="editor-grid"><span>TICKER</span><span>NAME</span><span>MARKET VALUE</span><span>WEIGHT</span><span />
+            {holdings.map((h,index) => {const isCash=h.ticker==="CASH";return <div className={`edit-row ${isCash?"cash-row":""}`} key={`${h.ticker}-${index}`}><input className="ticker-input" aria-label={h.ticker+" ticker"} defaultValue={h.ticker} disabled={isCash}
+              onChange={e=>setPendingInput(e.target.value!==h.ticker)}
+              onBlur={e=>{setPendingInput(false);if(e.currentTarget.value!==h.ticker)updateTicker(h.ticker,e.currentTarget.value)}}/><input className="name-input" aria-label={h.ticker+" name"} value={isCash?(hasShort?"Cash and collateral":"Cash (residual)"):h.name} disabled={isCash} onChange={e=>updateName(h.ticker,e.target.value)}/><label>$ <input aria-label={h.ticker+" market value"} value={Math.round(h.value*100)/100} readOnly={isCash} onChange={e => updateValue(h.ticker, Number(e.target.value))} /></label><label className="weight-field"><input key={`${h.ticker}-${(h.value/Math.max(total,1)).toFixed(6)}`} value={isCash?(h.value/Math.max(total,1)*100).toFixed(2):undefined} defaultValue={isCash?undefined:(h.value / Math.max(total,1) * 100).toFixed(2)} readOnly={isCash} onChange={e=>setPendingInput(e.currentTarget.value!==e.currentTarget.defaultValue)} onBlur={e=>{
+              setPendingInput(false);
+              const percent=Number(e.currentTarget.value);
+              if(!Number.isFinite(percent)){e.currentTarget.value=e.currentTarget.defaultValue;return;}
+              if(!isCash && percent!==Number(e.currentTarget.defaultValue))updateWeight(h.ticker,percent);
+            }} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}} aria-label={`${h.ticker} portfolio weight`}/><span>%</span>{!isCash&&<button type="button" className={`position-side ${h.value<0?"is-short":""}`} aria-label={`Change ${h.ticker} position side`} onClick={()=>updateValue(h.ticker,h.value<0?Math.abs(h.value):-(Math.abs(h.value)||total*.01))}>{h.value<0?"Short":"Long"}</button>}</label><button aria-label={`Remove ${h.ticker}`} disabled={isCash} onClick={() => remove(h.ticker)}>×</button></div>})}
+          </div>{hasShort?<><div className="allocation-summary exposure-summary"><span><b>LONG</b>{(longExposure/Math.max(total,1)*100).toFixed(1)}%</span><span><b>SHORT</b>{(shortExposure/Math.max(total,1)*100).toFixed(1)}%</span><span><b>GROSS</b>{(grossExposure/Math.max(total,1)*100).toFixed(1)}%</span><span><b>NET</b>{(invested/Math.max(total,1)*100).toFixed(1)}%</span><span><b>CASH / COLLATERAL</b>{money(total-invested)}</span></div><div className="cost-assumptions"><label><span>EXECUTION COST</span><input type="number" min="0" step="1" value={executionCostBps} onChange={event=>setExecutionCostBps(Math.max(0,Number(event.target.value)||0))}/><b>bps</b></label><label><span>SHORT BORROW</span><input type="number" min="0" step=".1" value={shortBorrowRate} onChange={event=>setShortBorrowRate(Math.max(0,Number(event.target.value)||0))}/><b>% p.a.</b></label></div></>:<div className="allocation-summary"><span><b>INVESTED</b>{(invested/Math.max(total,1)*100).toFixed(1)}%</span><span className={(total-invested)<0?"leveraged":""}><b>{(total-invested)<0?"BORROWED CASH":"CASH RESIDUAL"}</b>{money(total-invested)} · {((total-invested)/Math.max(total,1)*100).toFixed(1)}%</span></div>}<div className={`editor-foot ${portfolioError?"editor-error":""}`}>{portfolioError??(hasShort?"Positive values are long positions; negative values are shorts. Dollar or weight edits change only that security and cash/collateral. Costs are explicit assumptions, not embedded in Yahoo prices.":"Changing a security’s dollars or weight changes only that position and the cash residual. Other security weights remain untouched. Negative cash represents an over-allocated portfolio; normalize only when you choose to.")}</div>
+        </div>
+  );
+}
 
 function Overview({ riskSummary, total, invested, holdings, analytics, decomposition, onSelectTicker, executionCostBps, shortBorrowRate, publishedFund = false }: { total: number; invested: number; holdings: Holding[]; analytics: PortfolioAnalytics; decomposition: SecurityDrilldownAnalytics["decomposition"] | null; onSelectTicker: (ticker: string) => void; executionCostBps:number; shortBorrowRate:number; publishedFund?:boolean; riskSummary?:ReactNode }) {
   const positionNames = new Map(holdings.map((holding) => [holding.ticker, holding]));

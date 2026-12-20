@@ -4,7 +4,7 @@ import MethodologyLink from "./methodology-link";
 import {forecastHorizons,horizonLabel,horizonVolatility,type ForecastSessions} from "../lib/forecast-horizon";
 import {defaultRiskEstimator,defaultRiskForecast} from '../lib/default-risk';
 import {defaultForecastOptions} from '../lib/forecast-horizon';
-import {buildCovarianceForecast} from '../lib/analytics';
+import {useCmForecast} from './use-cm-forecast';
 import { useMemo, useState } from "react";
 import CovarianceQuality from "./covariance-quality";
 import type { CovarianceForecastAnalytics, MarketPayload } from "../lib/analytics";
@@ -17,19 +17,29 @@ const corr = (value: number | null) => value === null ? "—" : value.toFixed(2)
 export default function CovarianceForecastPanel({ forecast:base, payload, holdings }: { holdings:{ticker:string;value:number}[]; forecast: CovarianceForecastAnalytics | null; payload: MarketPayload }) {
   const [sessions,setSessions]=useState<ForecastSessions>(defaultForecastOptions.sessions);
   const [direct,setDirect]=useState(false);
+  const positions=useMemo(()=>{
+    const stocks=base?.securities.map(s=>({ticker:s.ticker,value:s.portfolioWeight}))??[];
+    return [...stocks,{ticker:'CASH',value:1-stocks.reduce((a,h)=>a+h.value,0)}];
+  },[base]);
+  const cm=useCmForecast(base&&direct?payload:null,positions,base?.asOf,"matrix");
   const forecast=useMemo(()=>{
-    if(!base||!direct&&sessions===base.forecastSessions)return base;
-    const holdings=base.securities.map(s=>({ticker:s.ticker,value:s.portfolioWeight}));
-    holdings.push({ticker:'CASH',value:1-holdings.reduce((a,h)=>a+h.value,0)});
-    if(direct)return buildCovarianceForecast(payload,holdings,base.asOf);
+    if(direct)return cm.result?.forecast??null;
+    if(!base||sessions===base.forecastSessions)return base;
+    const holdings=positions;
     return defaultRiskForecast(payload,holdings,base.asOf,false,{...defaultForecastOptions,sessions},true);
-  },[payload,base,direct,sessions]);
+  },[payload,base,direct,sessions,positions,cm.result]);
   const [referenceId, setReferenceId] = useState("previous");
   const [mode, setMode] = useState<"Correlation" | "Covariance">("Correlation");
   const [view, setView] = useState<"Change" | "Reference" | "Forecast">("Forecast");
   const [section, setSection] = useState<"forecast" | "quality">("forecast");
   const [selected, setSelected] = useState<[number, number]>([0, 1]);
-  if (!forecast) return <section className="data-state"><div><strong>Risk and correlation forecast unavailable</strong><p>{direct?<button onClick={()=>setDirect(false)}>Insufficient CM-IEWMA history · use {defaultRiskEstimator}</button>:"The model requires 252 aligned daily returns."}</p></div></section>;
+  const toolbar=<div className="forecast-page-toolbar"><div className="segmented" aria-label="Forecast workspace"><button className={section==="forecast"?"on":""} aria-pressed={section==="forecast"} onClick={()=>setSection("forecast")}>Risk forecast</button><button className={section==="quality"?"on":""} aria-pressed={section==="quality"} onClick={()=>setSection("quality")}>Forecast quality</button></div>{section==="forecast"&&<label>Risk model <select aria-label="Forecast risk model" value={direct?"direct":"factor"} onChange={e=>setDirect(e.target.value==="direct")}><option value="factor">{defaultRiskEstimator}</option><option value="direct">CM-IEWMA · stock returns</option></select></label>}<label>Horizon <select aria-label="Risk forecast horizon" value={sessions} onChange={e=>setSessions(Number(e.target.value) as ForecastSessions)}>{forecastHorizons.map(n=><option key={n} value={n}>{horizonLabel(n)}</option>)}</select></label><MethodologyLink section={section==="forecast"?"risk-inputs":"forecast-quality"}/></div>;
+  if (!forecast) return <section className="covariance-workspace">
+    {toolbar}
+    <section className="data-state"><div role={cm.pending?"status":"alert"}>
+      {cm.pending?"Calculating CM-IEWMA…":cm.error||"The model requires 252 aligned daily returns."}
+    </div></section>
+  </section>;
   const stocks=holdings.filter(h=>h.ticker!=="CASH"&&h.value!==0);
   const gross=stocks.reduce((s,h)=>s+Math.abs(h.value),0);
   const covered=stocks.reduce((s,h)=>s+(forecast.tickers.includes(h.ticker)?Math.abs(h.value):0),0);
@@ -57,7 +67,7 @@ export default function CovarianceForecastPanel({ forecast:base, payload, holdin
   const driverScale = Math.max(...drivers.map(item => Math.abs(item.value ?? 0)), 1e-12);
   const orderedSecurities = forecast.securities.map((item, i) => ({ ...item, index: i, change: item.volatility - reference.volatilities[i] })).sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
   return <section className="covariance-workspace">
-    <div className="forecast-page-toolbar"><div className="segmented" aria-label="Forecast workspace"><button className={section==="forecast"?"on":""} aria-pressed={section==="forecast"} onClick={()=>setSection("forecast")}>Risk forecast</button><button className={section==="quality"?"on":""} aria-pressed={section==="quality"} onClick={()=>setSection("quality")}>Forecast quality</button></div>{section==="forecast"&&<label>Risk model <select aria-label="Forecast risk model" value={direct?"direct":"factor"} onChange={e=>setDirect(e.target.value==="direct")}><option value="factor">{defaultRiskEstimator}</option><option value="direct">CM-IEWMA</option></select></label>}<label>Horizon <select aria-label="Risk forecast horizon" value={sessions} onChange={e=>setSessions(Number(e.target.value) as ForecastSessions)}>{forecastHorizons.map(n=><option key={n} value={n}>{horizonLabel(n)}</option>)}</select></label><MethodologyLink section={section==="forecast"?"risk-inputs":"forecast-quality"}/></div>
+    {toolbar}
     {section==="quality"?<CovarianceQuality payload={payload} forecast={forecast} sessions={sessions}/>:<div className="covariance-layout covariance-comparison">
     <article className="panel covariance-comparison-summary">
       <div className="covariance-comparison-heading"><div><h2>{direct?"CM-IEWMA":defaultRiskEstimator} risk forecast</h2><p>Data through {forecast.asOf} · {forecast.tickers.length} securities · selected holdings</p></div><label>Compare with<select aria-label="Covariance comparison reference" value={reference.id} onChange={event => setReferenceId(event.target.value)}>{[...forecast.references].sort((a,b)=>Number(b.id==="previous")-Number(a.id==="previous")).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label></div>

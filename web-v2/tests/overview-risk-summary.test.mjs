@@ -15,6 +15,11 @@ test('Overview renders covered risk on unchanged capital and names omitted long 
     const {default:Summary}=await import(outfile);
     const forecast={asOf:'2026-09-30',tickers:['A','B'],covarianceMatrix:[[.04,.01],[.01,.09]],forecastSessions:5,modelLabel:'Test model'};
     const render=(holdings,override={})=>renderToStaticMarkup(React.createElement(Summary,{forecast,holdings,capital:100,...override}));
+    const market={...forecast,marketBetas:[1.2,.55],marketBetaLabel:'French market excess return'};
+    const mixed=[{ticker:'A',value:60},{ticker:'B',value:-20},{ticker:'CASH',value:60}];
+    const betaHtml=render(mixed,{forecast:market});
+    assert.ok(betaHtml.includes('Predicted market beta · Mkt−RF</th><td>0.610<small>$61 equivalent'));
+    assert.doesNotMatch(betaHtml,/SPY|IWM|Compare historical and predicted beta/);
     for(const missing of [15,-15]){
       const holdings=[{ticker:'A',name:'A',value:60},{ticker:'B',name:'B',value:20},{ticker:'TECH',name:'Missing',value:missing},{ticker:'CASH',name:'Cash',value:20-missing}];
       const original=structuredClone(holdings),html=render(holdings);

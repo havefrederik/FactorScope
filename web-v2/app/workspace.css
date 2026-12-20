@@ -209,7 +209,7 @@
 .app-shell .decomposition-readout-date time {color: var(--text); font: inherit}
 .workspace .overview-summary .strategy-close {font-size: var(--title); gap: 5px 10px; align-items: baseline}
 .workspace .overview-summary .strategy-close strong {font-size: 15px}
-.workspace .overview-summary :is(.valuation-detail, .sample-selection) {font-size: 11px; color: var(--muted)}
+.workspace .overview-summary .sample-selection {font-size: 11px; color: var(--muted)}
 .workspace .compact-risk-summary .risk-summary-context {font-size: var(--measure); line-height: 1.45; padding: 0 var(--pad) 10px}
 .workspace .risk-summary-coverage {padding: 9px var(--pad)}
 .workspace .risk-summary-coverage strong {display: inline; margin-right: 6px}
@@ -590,4 +590,20 @@
   #portfolio-editor .edit-row > button {grid-column: 3; grid-row: 1; padding: 0; font-size: 18px; border: 0}
   #portfolio-editor .edit-row .position-side {min-width: 48px; min-height: 32px}
   #portfolio-editor .security-picker-results {grid-template-columns: minmax(0, 1fr)}
+}
+
+/* Benchmark sensitivities use the same holdings date and capital basis. */
+.workspace .beta-comparison {
+  display:grid; grid-template-columns: minmax(0,1.3fr) repeat(2,minmax(0,1fr));
+  border-top:1px solid var(--stroke); padding:14px var(--pad); gap:12px 24px; align-items:center;
+}
+.workspace .beta-comparison > div {display:grid; gap:4px; min-width:0}
+.workspace .beta-comparison h3 {margin:0; font-size:15px; font-weight:550}
+.workspace .beta-comparison :is(span,small,p) {font-size:var(--measure); color:var(--muted); line-height:1.45}
+.workspace .beta-comparison strong {font-variant-numeric:tabular-nums; font-weight:550; font-size:22px; line-height:1.15}
+.workspace .beta-comparison p {grid-column:1/-1; margin:0; color:#e4c080}
+@media (max-width:740px) {
+  .workspace .beta-comparison {grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+  .workspace .beta-comparison > div:first-child {grid-column:1/-1}
+  .workspace .beta-comparison strong {font-size:19px}
 }

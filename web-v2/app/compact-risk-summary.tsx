@@ -7,13 +7,13 @@ import {horizonLabel} from '@/lib/forecast-horizon';
 import type {ExcludedHolding} from '@/lib/optimizer-coverage';
 
 const pct=(v:number|null,digits=1)=>v===null?'—':`${(Math.abs(v)<.00005?0:100*v).toFixed(digits)}%`;
-const num=(v:number|null)=>v===null?'—':(Math.abs(v)<.0005?0:v).toFixed(2);
+const betaValue=(v:number|null)=>v===null?'—':(Math.abs(v)<.0005?0:v).toFixed(3);
 const usd=(v:number|null)=>v===null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',notation:'compact',maximumFractionDigits:2}).format(Math.abs(v)<.5?0:v);
 type Summary=ReturnType<typeof portfolioRiskSummary>;
 function change(a:number|null,b:number|null,unit:"pp"|"beta"|"count"|"effective"="pp"){
   if(a===null||b===null)return "—";
   const v=(b-a)*(unit==="pp"?100:1);
-  const digits=unit==="count"?0:2;
+  const digits=unit==="count"?0:unit==="beta"?3:2;
   const amount=Math.abs(v).toFixed(digits);
   const suffix=unit==="pp"?" pp":"";
   if(Math.abs(v)<1e-8)return amount+suffix;
@@ -32,11 +32,12 @@ export default function CompactRiskSummary({showExclusions=true,excludedHoldings
   const basisNotice=basis==='gross'&&current?(noGross?'Gross-based measures are unavailable for an allocation with no stock exposure.':sameBasis?`Gross equals capital${after?' in both portfolios':''}; values are unchanged.`:null):null;
   const coverageLabel=(s:Summary)=>s.grossCoverage!==null&&s.grossCoverage<1-1e-10
     ?" · "+pct(s.grossCoverage)+" covered":"";
+  const betaTitle=forecast?.marketBetaLabel==="French market excess return"?"Predicted market beta · Mkt−RF":"Predicted market beta";
   const rows:{label:string;value:(s:Summary)=>string;detail?:(s:Summary)=>string;delta:(a:Summary,b:Summary)=>string}[]=[
     {label:`Volatility · ${horizonLabel(forecast?.forecastSessions??1).toLowerCase()}`,value:s=>pct(s.volatility,2),detail:s=>`${usd(s.dollarRisk)} · ${pct(s.annualVolatility,2)} annualized${coverageLabel(s)}`,delta:(a,b)=>change(a.volatility,b.volatility)},
     {label:'Common / residual variance',value:s=>`${pct(s.commonShare)} / ${pct(s.residualShare)}`,delta:(a,b)=>change(a.commonShare,b.commonShare,'pp')+" / "+change(a.residualShare,b.residualShare,'pp')},
-    {label:'Model market beta',value:s=>num(s.beta),detail:s=>`${usd(s.dollarBeta)} equivalent`,delta:(a,b)=>change(a.beta,b.beta,'beta')},
-    {label:'Beta contribution · long / short',value:s=>`${num(s.longBeta)} / ${num(s.shortBeta)}`,delta:(a,b)=>change(a.longBeta,b.longBeta,'beta')+" / "+change(a.shortBeta,b.shortBeta,'beta')},
+    {label:betaTitle,value:s=>betaValue(s.beta),detail:s=>s.dollarBeta===null?'':`${usd(s.dollarBeta)} equivalent`,delta:(a,b)=>change(a.beta,b.beta,'beta')},
+    {label:'Beta contribution · long / short',value:s=>`${betaValue(s.longBeta)} / ${betaValue(s.shortBeta)}`,delta:(a,b)=>change(a.longBeta,b.longBeta,'beta')+" / "+change(a.shortBeta,b.shortBeta,'beta')},
     {label:'Model coverage · % gross',value:s=>pct(s.grossCoverage),detail:s=>s.modeledPositions+' of '+s.positions+' positions'+(s.grossCoverage!==null&&s.grossCoverage<1-1e-10?' · '+pct(1-s.grossCoverage)+' uncovered':''),delta:(a,b)=>change(a.grossCoverage,b.grossCoverage,'pp')},
     {label:'Gross / net exposure',value:s=>`${pct(s.gross)} / ${pct(s.net)}`,detail:s=>`${usd(s.grossDollars)} / ${usd(s.netDollars)}`,delta:(a,b)=>change(a.gross,b.gross,'pp')+" / "+change(a.net,b.net,'pp')},
     {label:'Long / short exposure',value:s=>`${pct(s.long)} / ${pct(s.short)}`,delta:(a,b)=>change(a.long,b.long,'pp')+" / "+change(a.short,b.short,'pp')},

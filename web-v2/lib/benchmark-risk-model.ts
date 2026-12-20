@@ -16,7 +16,7 @@ export function benchmarkRiskModel(payload:MarketPayload,base:CovarianceForecast
   const jointBase=settings.riskEstimator==='CM-IEWMA'?buildCovarianceForecast(payload,holdings,base.asOf,true,false):{...base,tickers};
   if(!jointBase||jointBase.asOf!==base.asOf||jointBase.tickers.join('|')!==tickers.join('|'))throw Error('The joint benchmark model needs complete history through the forecast date.');
   const choice:ReturnType<typeof alternativeRisk>&Partial<Pick<ReturnType<typeof academicRisk>,'factors'|'specificVolatility'>>=settings.riskEstimator==='Fama–French 5 + momentum'
-    ?academicRisk(payload,jointBase,allWeights,settings.academic!,settings.named,settings.selected,settings.shrinkage,settings.options)
+    ?academicRisk(payload,jointBase,allWeights,settings.academic!,settings.named,settings.selected,settings.shrinkage,settings.options,false)
     :alternativeRisk(payload,jointBase,allWeights,settings.riskEstimator,settings.selected,settings.shrinkage,settings.named);
   const n=weights.length,slice=(matrix:number[][])=>matrix.slice(0,n).map(row=>row.slice(0,n)),matrix=slice(choice.forecast.covarianceMatrix);
   const joint=choice.forecast.covarianceMatrix,j=etf?tickers.indexOf(etf):-1;

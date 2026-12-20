@@ -22,7 +22,7 @@ import { parseForecastBook, parseHoldingsBundle, parsePrices, withUploadedPrices
 import { priceUniverse, normalizeYahooSymbol } from "@/lib/market-data-request";
 import CsvUploadDialog from "./csv-upload-dialog";
 import diversificationSeed from "@/lib/diversification-roster.json";
-import {completedPriceDate,diversificationName,latestValuation,researchPortfolio,type PortfolioValuation,type ResearchAccount} from "@/lib/diversification-portfolio";
+import {completedPriceDate,diversificationName,researchPortfolio,type ResearchAccount} from "@/lib/diversification-portfolio";
 import {aiPortfolioSeed} from "@/lib/ai-portfolio";
 import CovarianceForecastView from "./covariance-forecast";
 import { PublishedFundContext, PublishedFundHoldings } from "./published-fund";
@@ -38,6 +38,9 @@ import HedgeSupport from "./hedge-support";
 import type {RiskEstimator} from "@/lib/shrinkage-risk";
 import StrategyWorkspace, { type StrategySettings, type StrategyWorkspaceProps } from "./strategy-workspace";
 import BenchmarkMonitor from "./benchmark-monitor";
+import type {BetaSource} from "./use-benchmark-beta";
+import type {BetaEstimator} from "@/lib/benchmark-beta";
+import type {BenchmarkId} from "@/lib/tracking-benchmark";
 import HistoryTestComparison from "./history-test-comparison";
 import {historyRunStorage,readHindsightRuns,type HindsightRun} from "@/lib/hindsight-runs";
 import {createPortfolio,readPortfolios,savePortfolio,removePortfolio,portfolioStorageKey,type SavedPortfolio} from "@/lib/saved-portfolios";
@@ -487,7 +490,7 @@ function StrategyExposureChart({ strategy, targetVolatility, targetBeta }: { str
   const volatilityPath=points.map((point,index)=>`${x(index)},${scale(point.estimatedVolatility*100,volatilityMin,volatilityMax,35,130)}`).join(" ");
   const betaPath=points.map((point,index)=>`${x(index)},${scale(point.beta,betaMin,betaMax,185,280)}`).join(" ");
   const dateIndexes=[...new Set(Array.from({length:7},(_,index)=>Math.round(index*(points.length-1)/6)))];
-  return <div className="strategy-exposure-chart"><div className="strategy-chart-legend"><span><i className="risk-line"/>Estimated annual risk</span><span><i className="beta-line"/>Estimated market beta</span><em>Ceilings shown as dashed lines</em></div><svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label="Point-in-time estimated volatility and market beta"><line className="strategy-divider" x1={left} y1="155" x2={width-right} y2="155"/><line className="strategy-target risk-target" x1={left} y1={scale(targetVolatility*100,volatilityMin,volatilityMax,35,130)} x2={width-right} y2={scale(targetVolatility*100,volatilityMin,volatilityMax,35,130)}/><line className="strategy-target beta-target" x1={left} y1={scale(targetBeta,betaMin,betaMax,185,280)} x2={width-right} y2={scale(targetBeta,betaMin,betaMax,185,280)}/><polyline className="strategy-risk-path" points={volatilityPath}/><polyline className="strategy-beta-path" points={betaPath}/><text x="8" y="45">RISK</text><text x="8" y="195">BETA</text><text x={width-right} y={scale(targetVolatility*100,volatilityMin,volatilityMax,35,130)-5} textAnchor="end">{(targetVolatility*100).toFixed(0)}% ceiling</text><text x={width-right} y={scale(targetBeta,betaMin,betaMax,185,280)-5} textAnchor="end">{targetBeta.toFixed(2)} ceiling</text>{dateIndexes.map(index=><text className="strategy-date" key={index} x={x(index)} y="306" textAnchor={index===0?"start":index===points.length-1?"end":"middle"}>{new Date(`${points[index].date}T00:00:00Z`).toLocaleDateString("en-US",{month:"short",year:"2-digit",timeZone:"UTC"})}</text>)}</svg></div>;
+  return <div className="strategy-exposure-chart"><div className="strategy-chart-legend"><span><i className="risk-line"/>Estimated annual risk</span><span><i className="beta-line"/>Predicted beta · Mkt−RF</span><em>Ceilings shown as dashed lines</em></div><svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label="Point-in-time estimated volatility and market beta"><line className="strategy-divider" x1={left} y1="155" x2={width-right} y2="155"/><line className="strategy-target risk-target" x1={left} y1={scale(targetVolatility*100,volatilityMin,volatilityMax,35,130)} x2={width-right} y2={scale(targetVolatility*100,volatilityMin,volatilityMax,35,130)}/><line className="strategy-target beta-target" x1={left} y1={scale(targetBeta,betaMin,betaMax,185,280)} x2={width-right} y2={scale(targetBeta,betaMin,betaMax,185,280)}/><polyline className="strategy-risk-path" points={volatilityPath}/><polyline className="strategy-beta-path" points={betaPath}/><text x="8" y="45">RISK</text><text x="8" y="195">BETA</text><text x={width-right} y={scale(targetVolatility*100,volatilityMin,volatilityMax,35,130)-5} textAnchor="end">{(targetVolatility*100).toFixed(0)}% ceiling</text><text x={width-right} y={scale(targetBeta,betaMin,betaMax,185,280)-5} textAnchor="end">{targetBeta.toFixed(2)} ceiling</text>{dateIndexes.map(index=><text className="strategy-date" key={index} x={x(index)} y="306" textAnchor={index===0?"start":index===points.length-1?"end":"middle"}>{new Date(`${points[index].date}T00:00:00Z`).toLocaleDateString("en-US",{month:"short",year:"2-digit",timeZone:"UTC"})}</text>)}</svg></div>;
 }
 
 function StrategyAnalysis(props: StrategyWorkspaceProps) {
@@ -674,7 +677,6 @@ export default function Home() {
   const isResearch=portfolioSource==="demo"&&demoKey==="diversification";
   const [routeReady,setRouteReady]=useState(false);
   const [account,setAccount]=useState<ResearchAccount|null>(null);
-  const [valuation,setValuation]=useState<PortfolioValuation|null>(null);
   const isExample=portfolioSource==="demo"&&demoKey==="example";
   const isAI=portfolioSource==="demo"&&demoKey==="ai";
   const isReadOnlyPortfolio=portfolioSource==="saved"||isArchivedPortfolio||isExample||isAI||isResearch;
@@ -754,6 +756,15 @@ export default function Home() {
     if(includeCandidates)return covarianceForecast;
     try{return defaultRiskForecast(marketData,holdings,riskAsOf,true);}catch{return null;}
   },[marketData,holdings,riskAsOf,optimizerWorkspaceActive,optimizerRiskEstimator,includeCandidates,covarianceForecast,needsRisk,cm.result]);
+  // Demo Overview unmounts the report. Preserve its controls across tab changes.
+  const [benchmark,setBenchmark]=useState<BenchmarkId>("SPY");
+  const [benchmarkModel,setBenchmarkModel]=useState<BetaEstimator>(defaultRiskEstimator);
+  const [benchmarkTest,setBenchmarkTest]=useState("");
+  const betaSource=useMemo<BetaSource|null>(()=>{
+    const reference=overviewData?.analytics??analytics;
+    const asOf=marketData?.academicFactors?.rows.findLast(r=>r.date<=(riskAsOf??""))?.date??riskAsOf;
+    return reference&&asOf&&!isPublishedFund?{asOf,holdings,reference,history:overviewData}:null;
+  },[overviewData,analytics,marketData,riskAsOf,holdings,isPublishedFund]);
   const overviewRiskSummary=!isPublishedFund&&<OverviewRiskSummary forecast={overviewRisk.forecast} error={overviewRisk.error} holdings={holdings} capital={total} onSelectTicker={setDrilldownTicker} onMethodology={()=>openMethodology("risk-summary")}/>;
   const riskTargetSnapshot=useMemo(()=>view==="Strategy Analysis"&&marketData&&covarianceForecast&&!hasShort&&!isPublishedFund?buildRiskTargetSnapshot(marketData,holdings,covarianceForecast,{targetVolatility:strategyTargetVolatility,targetBeta:strategyTargetBeta,maxPosition:strategyMaxPosition}):null,[view,marketData,holdings,covarianceForecast,hasShort,isPublishedFund,strategyTargetVolatility,strategyTargetBeta,strategyMaxPosition]);
   const strategyAnalytics = useMemo(() => marketData && !hasShort && !isPublishedFund && view==="Strategy Analysis" && covarianceForecast ? buildRiskTargetStrategy(marketData, holdings, { eligible:covarianceForecast.tickers,...deferredStrategyConfig, startDate: analysisStart || undefined, endDate: analysisEnd || undefined, lookback: 126, transactionCostBps: 10 }) : null, [marketData, holdings, hasShort, isPublishedFund,view,covarianceForecast, deferredStrategyConfig, analysisStart, analysisEnd]);
@@ -801,7 +812,6 @@ export default function Home() {
       const payload = withPublishedFactors(completed ? {...market,priceThrough:completed} : market,published,cutoff);
       const availableEnd = payload.asOf || "";
       setAccount(research);
-      setValuation(research ? latestValuation(research,rawPayload,completed) : null);
       const availableStart = payload.factorStartDate || payload.series.SPY?.points[0]?.date || "";
       const periodEnd = activeSaved && activeSaved.asOf < availableEnd ? activeSaved.asOf : availableEnd;
       const defaultStartDate = new Date(periodEnd+"T00:00:00Z");
@@ -892,7 +902,6 @@ export default function Home() {
   const availableStartDate = marketData?.factorStartDate ?? marketData?.series.SPY?.points[0]?.date ?? "";
   const firstHoldingsDate = overviewData?.days[0]?.date??availableStartDate;
   const availableEndDate = overviewData?.days.at(-1)?.date??marketData?.asOf??"";
-  const [benchmarkTest,setBenchmarkTest]=useState("");
   const [benchmarkVisited,setBenchmarkVisited]=useState(false);
   useEffect(()=>{if(view==="Benchmarks")setBenchmarkVisited(true);},[view]);
   useEffect(()=>setBenchmarkTest(""),[demoKey,portfolioSource,activeSaved]);
@@ -931,7 +940,7 @@ export default function Home() {
   const modelDate=isStatisticalView?statisticalDate:noticeForecast?.asOf??covarianceForecast?.asOf??alignedDate;
   const displayedViewCopy:[string,string]=isStatisticalView?["Statistical factor exposure","Understand your portfolio’s statistical factor relationships and sources of risk."]:isCovarianceView?["Risk & correlation forecast","Inspect forecast volatility and correlations."]:viewCopy[view];
 
-  const exampleWorkspace=loading||isResearch&&!account&&!dataError||isAI&&!aiMetadata&&!aiCoverageError?<DataLoading/>:marketData&&overviewData&&overviewSnapshot?<ExamplePortfolio valuation={isResearch?valuation:null} stockNames={overviewStockNames} riskSummary={overviewRiskSummary} key={demoKey} portfolioName={portfolioName} fixedCosts={isResearch} isAI={isAI} sectors={isResearch?Object.fromEntries(diversificationSeed.map(h=>[h.ticker,h.sector])):isAI?Object.fromEntries(aiPortfolioSeed.map(h=>[h.ticker,h.sector])):exampleSectors} payload={marketData} example={overviewData} firstMonth={exampleMonth} setFirstMonth={month=>{setExampleFirstMonth(month);setAnalysisStart(`${month}-01`);setAnalysisEnd(availableEndDate)}} cost={executionCostBps} setCost={setExecutionCostBps} selectedDate={overviewSnapshot.date} setSelectedDate={setAnalysisEnd} onSelectTicker={setDrilldownTicker} renderDecomposition={d=><DecompositionChart decomposition={d}/>}/>:<section className="data-state"><div><strong>{dataError||aiCoverageError?"Portfolio data unavailable":isAI?"No shared price history in this range":"No complete months in this range"}</strong><p>{(dataError||aiCoverageError||aiResult.error)||"Choose the default period to restore portfolio history."}</p><button onClick={()=>{setExampleFirstMonth("");setAnalysisEnd(availableEndDate);if(aiCoverageError)setAiCoverageRetry(n=>n+1);if(dataError)void loadMarketData();}}>Restore portfolio</button></div></section>;
+  const exampleWorkspace=loading||isResearch&&!account&&!dataError||isAI&&!aiMetadata&&!aiCoverageError?<DataLoading/>:marketData&&overviewData&&overviewSnapshot?<ExamplePortfolio stockNames={overviewStockNames} riskSummary={overviewRiskSummary} key={demoKey} portfolioName={portfolioName} fixedCosts={isResearch} isAI={isAI} sectors={isResearch?Object.fromEntries(diversificationSeed.map(h=>[h.ticker,h.sector])):isAI?Object.fromEntries(aiPortfolioSeed.map(h=>[h.ticker,h.sector])):exampleSectors} payload={marketData} example={overviewData} firstMonth={exampleMonth} setFirstMonth={month=>{setExampleFirstMonth(month);setAnalysisStart(`${month}-01`);setAnalysisEnd(availableEndDate)}} cost={executionCostBps} setCost={setExecutionCostBps} selectedDate={overviewSnapshot.date} setSelectedDate={setAnalysisEnd} onSelectTicker={setDrilldownTicker} renderDecomposition={d=><DecompositionChart decomposition={d}/>}/>:<section className="data-state"><div><strong>{dataError||aiCoverageError?"Portfolio data unavailable":isAI?"No shared price history in this range":"No complete months in this range"}</strong><p>{(dataError||aiCoverageError||aiResult.error)||"Choose the default period to restore portfolio history."}</p><button onClick={()=>{setExampleFirstMonth("");setAnalysisEnd(availableEndDate);if(aiCoverageError)setAiCoverageRetry(n=>n+1);if(dataError)void loadMarketData();}}>Restore portfolio</button></div></section>;
 
   return (
     <main className="app-shell" data-section={primarySection} onKeyDown={navigateTabs}>
@@ -1018,7 +1027,7 @@ export default function Home() {
             onBaseline={isReadOnlyPortfolio?undefined:()=>setBaselineHoldings(holdings.map(item=>({...item})))}/>}
         {isArchivedPortfolio&&primarySection!=="About"?<PublishedDowPortfolio/>:(isResearch||isExample||isAI)&&primarySection!=="About"&&(view==="Overview"||!overviewSnapshot)?exampleWorkspace:<>
 
-        {primarySection!=="About"&&<PortfolioDataNotice holdings={matrixView||positionView||view==="Security Analysis"||view==="Strategy Analysis"?holdings.filter(h=>h.value!==0):holdings} missingPrices={view==="Scenario Lab"||view==="Hedge Support"||view==="Test results"?[]:view==="Overview"&&overviewRisk.forecast?missingHoldings.filter(ticker=>overviewRisk.forecast!.tickers.includes(ticker)):missingHoldings} riskTickers={noticeForecast?.tickers} error={dataError} invalidRequest={dataErrorKind==="request"} onRetry={loadMarketData}/> }
+        {primarySection!=="About"&&<PortfolioDataNotice holdings={matrixView||positionView||view==="Security Analysis"||view==="Strategy Analysis"?holdings.filter(h=>h.value!==0):holdings} missingPrices={view==="Scenario Lab"||view==="Hedge Support"||view==="Test results"||view==="Benchmarks"?[]:view==="Overview"&&overviewRisk.forecast?missingHoldings.filter(ticker=>overviewRisk.forecast!.tickers.includes(ticker)):missingHoldings} riskTickers={noticeForecast?.tickers} error={dataError} invalidRequest={dataErrorKind==="request"} onRetry={loadMarketData}/> }
         <div className={primarySection === "About" ? "page-head about-page-head" : "sr-only"}>
           <div className="page-heading-copy"><h1>{displayedViewCopy[0]}</h1>{primarySection!=="About"&&<p>{displayedViewCopy[1]}</p>}</div>
 
@@ -1047,7 +1056,7 @@ export default function Home() {
           holdings={holdings} savedHoldings={comparisonHoldings} payload={marketData} reference={overviewData?.analytics ?? analytics} baselineHistory={overviewData} historyMode={isResearch?"weekly":isAI?"daily":"monthly"} historyCostBps={isResearch?5:executionCostBps} onMethodology={()=>openMethodology("strategy")} forecast={covarianceForecast} onSelectTicker={setDrilldownTicker} renderPerformance={(current,alternative)=><PerformanceChart portfolio={current.curve} benchmark={alternative.curve} dates={current.dates} startDate={current.startDate} endDate={current.endDate} large primaryLabel="Portfolio history" secondaryLabel="Replayed sizing" definition="Growth of $1 using one set of sizing choices across past holdings. The optimizer is not rerun at historical dates. This is separate from a historical optimizer test."/>}/>}
         {view === "Strategy Analysis" && marketData && (isPublishedFund?<section className="data-state"><div><strong>The fund’s allocation is managed by AQR</strong><p>Daily underlying weights are not available here. Risk Targeting controls cannot change the fund’s historical trades. Choose Default Portfolio to test an allocation rule.</p></div></section>:hasShort?<section className="data-state"><div><strong>Risk Targeting is long-only</strong><p>Choose Default Portfolio or remove short positions. Portfolios with short positions can still be analyzed in Portfolio &amp; Risk, What-if analysis and Scenarios.</p></div></section>:<StrategyAnalysis onHistoricalTest={()=>{setHistoryTestOpen(true);setView("Optimizer");}} strategy={strategyAnalytics} snapshot={riskTargetSnapshot} isUpdating={strategyBacktestUpdating} total={total} frequency={strategyFrequency} setFrequency={setStrategyFrequency} targetVolatility={strategyTargetVolatility} setTargetVolatility={setStrategyTargetVolatility} targetBeta={strategyTargetBeta} setTargetBeta={setStrategyTargetBeta} maxPosition={strategyMaxPosition} setMaxPosition={setStrategyMaxPosition} applied={deferredStrategyConfig} hasPendingChanges={strategyHasPendingChanges} onRunBacktest={()=>setAppliedStrategyConfig({frequency:strategyFrequency,targetVolatility:strategyTargetVolatility,targetBeta:strategyTargetBeta,maxPosition:strategyMaxPosition})} onResetDraft={()=>{setStrategyFrequency(appliedStrategyConfig.frequency);setStrategyTargetVolatility(appliedStrategyConfig.targetVolatility);setStrategyTargetBeta(appliedStrategyConfig.targetBeta);setStrategyMaxPosition(appliedStrategyConfig.maxPosition)}} onSelectTicker={setDrilldownTicker} payload={marketData} startDate={analytics?.startDate??analysisStart} endDate={analytics?.endDate??analysisEnd} />)}
         {view === "Security Analysis" && marketData && <SecurityAnalysisWorkspace holdings={holdings} selectedTicker={selectedTicker} onSelectTicker={setWorkspaceTicker} security={securityAnalytics} forecast={securityForecast} position={securityRisk} total={total} history={securityHistory} onMethodology={openSecurityMethodology} />}
-        {benchmarkVisited && marketData && analytics && (!(isResearch||isAI||isExample)||overviewData||benchmarkTest) && <div hidden={view!=="Benchmarks"}><BenchmarkMonitor active={view==="Benchmarks"} payload={marketData} reference={overviewData?.analytics??analytics} history={overviewData} portfolioName={portfolioName} runs={testRuns} selectedId={benchmarkTest} onSelect={setBenchmarkTest}/></div>}
+        {benchmarkVisited && marketData && analytics && (!(isResearch||isAI||isExample)||overviewData||benchmarkTest) && <div hidden={view!=="Benchmarks"}><BenchmarkMonitor active={view==="Benchmarks"} betaSource={betaSource} benchmark={benchmark} setBenchmark={setBenchmark} model={benchmarkModel} setModel={setBenchmarkModel} payload={marketData} reference={overviewData?.analytics??analytics} history={overviewData} portfolioName={portfolioName} runs={testRuns} selectedId={benchmarkTest} onSelect={setBenchmarkTest}/></div>}
         {view === "Hedge Support" && marketData && <HedgeSupport payload={marketData} holdings={holdings} history={overviewData} asOf={riskAsOf??analysisEnd} onMethodology={()=>openMethodology("hedges")}/>}
         {isStatisticalView && <StatisticalModel key={demoKey+portfolioSource+(activeSaved?.id??"")} historyMethod={isResearch?"weekly-diversification":"monthly-hindsight"} maxDate={alignedDate??""} historicalPortfolio={isResearch?researchData:isExample?exampleData:null} holdings={holdings} holdingsDate={overviewSnapshot?.date??"undated snapshot"} onModelDate={setStatisticalDate} portfolioName={portfolioName} isAI={isAI}/> }
         {positionView && marketData && <PositionRisk holdings={holdings} total={total} forecast={covarianceForecast} onSelectTicker={setDrilldownTicker}/>}
@@ -1176,7 +1185,7 @@ function Overview({ riskSummary, total, invested, holdings, analytics, decomposi
     <section className="metrics">
       <Metric label="PORTFOLIO VALUE" value={money(total)} sub={hasShort?`${(grossExposure/Math.max(total,1)*100).toFixed(0)}% gross · ${(invested/Math.max(total,1)*100).toFixed(0)}% net`:`${money(invested)} invested`} />
       <Metric label="ANNUALIZED VOLATILITY" value={pct(analytics.annualVolatility * 100).replace("+", "")} sub={`${money(total * analytics.annualVolatility)} one-sigma risk`} tone="amber" />
-      <Metric label="MARKET BETA" value={analytics.beta.toFixed(2)} sub="vs. S&P 500" />
+      <Metric label="TOTAL RETURN" value={pct(analytics.totalReturn * 100)} sub="Selected period" />
       <Metric label="MAX DRAWDOWN" value={pct(analytics.maxDrawdown * 100)} sub={`${analytics.startDate} to ${analytics.endDate}`} tone="red" />
       <Metric label={hasShort?"EST. TOTAL COST":"CASH BALANCE"} value={hasShort?money(estimatedCosts):money(total-invested)} sub={hasShort?`${executionCostBps} bps execution + ${shortBorrowRate.toFixed(1)}% borrow p.a.`:`${(((total-invested)/total)*100).toFixed(1)}% of portfolio`} tone="cyan" />
     </section>
@@ -1313,13 +1322,13 @@ function PositionRisk({holdings,total,forecast,onSelectTicker}:{holdings:Holding
   const {rows,error}=positionForecast(holdings,total,forecast);
   const percent=(n:number|null)=>n===null?"—":(n*100).toFixed(1)+"%";
   return <section className="panel full-table position-forecast">
-    <PanelTitle title="Position risk" meta={error||forecastDescription(forecast)}/>
+    <PanelTitle title="Position risk" meta={error||forecastDescription(forecast)+" · Predicted market beta vs Mkt−RF"}/>
     <div className="position-forecast-scroll">
-      <div className="position-head"><span>#</span><span>Position</span><span>Market value</span><span>Weight</span><span>Annual vol.</span><span>Beta</span><span>Risk share</span><span>Annual risk</span></div>
+      <div className="position-head"><span>#</span><span>Position</span><span>Market value</span><span>Weight</span><span>Annual vol.</span><span>Market β</span><span>Risk share</span><span>Annual risk</span></div>
       {rows.map(({holding,weight,volatility,beta,riskShare,annualRisk,covered},i)=><div className="position-row" key={holding.ticker}>
         <span>{i+1}</span><div><TickerLink holding={holding} onSelect={onSelectTicker} showSector/>
         {!covered&&<small>Outside model</small>}</div>
-        <strong>{money(holding.value)}</strong><span>{percent(weight)}</span><span>{percent(volatility)}</span><span>{beta?.toFixed(2)??"—"}</span>
+        <strong>{money(holding.value)}</strong><span>{percent(weight)}</span><span>{percent(volatility)}</span><span>{beta?.toFixed(3)??"—"}</span>
         <div className="riskbar">{riskShare!==null&&<i className={riskShare<0?"negative":""} style={{width:Math.min(55,Math.abs(riskShare)*300)+"%"}}/>}<b>{percent(riskShare)}</b></div>
         <strong>{annualRisk===null?"—":money(annualRisk)}</strong>
       </div>)}

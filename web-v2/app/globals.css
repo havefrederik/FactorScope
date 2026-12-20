@@ -521,14 +521,10 @@
 .example-portfolio .portfolio-overview-grid>.portfolio-holdings-panel{grid-area:holdings;position:static}
 @media(min-width:1001px){.example-portfolio .portfolio-overview-grid>.portfolio-holdings-panel .archive-date-heading{flex-direction:row;align-items:center}.example-portfolio .portfolio-overview-grid>.portfolio-holdings-panel .archive-date-heading label{width:auto;gap:12px}.example-portfolio .portfolio-overview-grid>.portfolio-holdings-panel .archive-table-scroll{max-height:390px}}
 .overview-summary{padding:5px 10px}
-.strategy-close,.valuation-detail{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.strategy-close{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
 .strategy-close{font-size:13px;font-weight:600;padding:8px 6px;border-bottom:1px solid var(--line)}
 .strategy-close time{display:inline-block;margin-left:4px;color:var(--muted);font-size:11px;font-weight:400}
 .strategy-close strong{font-size:15px}
-.valuation-summary{border-top:1px solid var(--line);margin:2px -10px -5px;padding:3px 10px 10px;background:color-mix(in srgb,var(--cyan) 4%,transparent)}
-.valuation-summary .strategy-close{border:0;padding-bottom:4px}
-.valuation-detail,.valuation-summary p{margin:0;padding:2px 6px;font-size:11px;color:var(--muted)}
-.valuation-detail strong{color:var(--text);font-weight:500}
 .example-portfolio .overview-summary .example-metrics{grid-template-columns:repeat(2,minmax(0,1fr));padding:0;margin:0;border:0;background:transparent;gap:0}
 .example-portfolio .overview-summary .example-metrics article{padding:8px 6px;border:0;gap:5px;grid-template-columns:1fr}
 .example-portfolio .overview-summary .example-metrics article:nth-child(-n+2){border-bottom:1px solid #282a26}

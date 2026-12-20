@@ -233,7 +233,7 @@ export default function PortfolioOptimizer({showCoverageNotice=true,useResearchL
       <tbody>{rows.map(factor => {
         const limit = limits[factor.name] ?? {on:false,min:"",max:""};
         return <tr key={factor.name}>
-          <th scope="row">{isFrench ? factor.name.slice("French: ".length) : factor.name}
+          <th scope="row">{(isFrench || directFrenchLimits) && factor.group==="Core" ? "Market factor loading" : isFrench ? factor.name.slice("French: ".length) : factor.name}
             {!sharedUnits && factor.unit && <small>{factor.unit} · {factor.asOf ?? forecast?.asOf}</small>}
           </th>
           <td>{dot(factor.values,current).toFixed(3)}</td>
@@ -247,8 +247,8 @@ export default function PortfolioOptimizer({showCoverageNotice=true,useResearchL
     return <details open={group !== "Sector"}>
       <summary><span className="optimizer-factor-group">
         <span>{section}{enabled > 0 && <b> · {enabled} active</b>}</span>
-        {directFrenchLimits&&<small>Fama–French β · limits only</small>}
-        {sharedUnits && <small>{isFrench && first.unit === "time-series beta" ? "Fama–French β" : first.unit} · {first.asOf ?? forecast?.asOf}</small>}
+        {directFrenchLimits&&<small>Fama–French loadings · limits only</small>}
+        {sharedUnits && <small>{isFrench && first.unit === "time-series beta" ? "Fama–French loadings" : first.unit} · {first.asOf ?? forecast?.asOf}</small>}
       </span></summary>
       {table}
     </details>;

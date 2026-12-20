@@ -1,7 +1,6 @@
 "use client";
 import { useMemo, useState, type ReactNode } from "react";
 import { buildPortfolioDecomposition, type MarketPayload, type SecurityDecomposition } from "@/lib/analytics";
-import type { PortfolioValuation } from "@/lib/diversification-portfolio";
 import type { ExamplePortfolioResult } from "@/lib/example-portfolio";
 import { buildPortfolioGroups, type PortfolioGrouping } from "@/lib/portfolio-groups";
 import SectorHoldingsDetail from "./sector-holdings-detail";
@@ -10,9 +9,8 @@ import PortfolioHoldings from "./portfolio-holdings";
 
 const money=(n:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(n);
 const pct=(n:number)=>`${(100*n).toFixed(2)}%`;
-export default function ExamplePortfolio({valuation,riskSummary,payload,example,sectors,stockNames,firstMonth,setFirstMonth,cost,setCost,selectedDate,setSelectedDate,onSelectTicker,renderDecomposition,portfolioName="US Equity Portfolio",isAI=false,fixedCosts=false}:{valuation?:PortfolioValuation|null;riskSummary?:ReactNode;portfolioName?:string;isAI?:boolean;fixedCosts?:boolean;payload:MarketPayload;example:ExamplePortfolioResult;sectors:Record<string,string>;stockNames:Record<string,string>;firstMonth:string;setFirstMonth:(value:string)=>void;cost:number;setCost:(value:number)=>void;selectedDate:string;setSelectedDate:(value:string)=>void;onSelectTicker:(ticker:string)=>void;renderDecomposition:(decomposition:SecurityDecomposition)=>ReactNode}){
+export default function ExamplePortfolio({riskSummary,payload,example,sectors,stockNames,firstMonth,setFirstMonth,cost,setCost,selectedDate,setSelectedDate,onSelectTicker,renderDecomposition,portfolioName="US Equity Portfolio",isAI=false,fixedCosts=false}:{riskSummary?:ReactNode;portfolioName?:string;isAI?:boolean;fixedCosts?:boolean;payload:MarketPayload;example:ExamplePortfolioResult;sectors:Record<string,string>;stockNames:Record<string,string>;firstMonth:string;setFirstMonth:(value:string)=>void;cost:number;setCost:(value:number)=>void;selectedDate:string;setSelectedDate:(value:string)=>void;onSelectTicker:(ticker:string)=>void;renderDecomposition:(decomposition:SecurityDecomposition)=>ReactNode}){
   const end=example.analytics.endDate;
-  const showValuation=valuation && valuation.start===end && selectedDate===end;
   const decomposition=useMemo(()=>example?buildPortfolioDecomposition(payload,example.analytics):null,[payload,example]);
   const [chartView,setChartView]=useState<"Attribution"|"Returns by group">("Attribution");
   const [grouping,setGrouping]=useState<PortfolioGrouping>("Stocks");
@@ -65,20 +63,8 @@ export default function ExamplePortfolio({valuation,riskSummary,payload,example,
             <article title={isAI?"Cumulative portfolio return; costs excluded":"Cumulative portfolio return after estimated execution costs"}><span>Total return</span><strong>{pct(example.analytics.totalReturn)}</strong></article>
             <article title="Compound annual growth rate over the displayed period"><span>Annualized return</span><strong>{example.annualReturn===null?"—":pct(example.annualReturn)}</strong></article>
             <article title="Historical Sharpe over published French RF; see About for methodology"><span>Historical Sharpe</span><strong>{example.sharpe?.toFixed(2)??"—"}</strong>{fixedCosts&&<small className="sample-selection">Simulated · selected from 24</small>}</article>
-            <article title="Historical market beta against the S&P 500"><span>Historical market beta</span><strong>{example.analytics.beta.toFixed(2)}</strong></article>
+            <article><span>Max drawdown</span><strong>{pct(example.analytics.maxDrawdown)}</strong></article>
           </div>
-          {showValuation&&<section className="valuation-summary" aria-label="Latest valuation">
-            <div className="strategy-close">
-              <span>Latest valuation <time dateTime={valuation.date}>{valuation.date}</time></span>
-              <strong>{money(valuation.nav)}</strong>
-            </div>
-            <div className="valuation-detail">
-              <span>No rebalancing since {valuation.start}</span>
-              <strong>{valuation.change>0?"+":""}{pct(valuation.change)}</strong>
-            </div>
-            {valuation.cash>0.005&&<div className="valuation-detail"><span>Cash included</span><span>{money(valuation.cash)}</span></div>}
-            {valuation.limited&&<p>Some holdings lack prices after this date.</p>}
-          </section>}
         </section>
         {riskSummary}
       </aside>

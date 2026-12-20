@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateCovarianceForecasts, gaussianLoss, scoreForecast, withCommonVolatility, qualityPanel, summarizeQuality, qualityModels } from '../lib/covariance-quality.ts';
-import { buildIewmaExpertSnapshots } from '../lib/analytics.ts';
+import { buildIewmaExpertSnapshots,forecastCombinedIewmaCovariance } from '../lib/analytics.ts';
 import { ledoitWolf } from '../lib/shrinkage-risk.ts';
 import { academicRisk } from '../lib/academic-factors.ts';
 const close=(a,b,tol=1e-10)=>assert.ok(Math.abs(a-b)<tol,`${a} != ${b}`);
@@ -43,6 +43,24 @@ test('Evaluation windows follow 500 prior returns, never overlap, and drop the i
   assert.equal(r.correlationSummaries.find(s=>s.id==='lw').lossVsLw,0);
   assert.ok(r.points.every(p=>Math.abs(p.expertWeights.reduce((a,b)=>a+b,0)-1)<1e-8));
   assert.equal(r.quarters.reduce((s,q)=>s+q.count,0),10);
+});
+
+test('hybrid replaces only the factor covariance with CM-IEWMA and retains the dated residual once',()=>{
+  const input=fixture(507),panel=qualityPanel(input),p=evaluateCovarianceForecasts(input).points[0];
+  const f=input.payload.academicFactors;
+  const fit=academicRisk(input.payload,{asOf:p.asOf,tickers:input.tickers},input.weights,f,undefined,[],null,{sessions:5,weighting:'Responsive'});
+  const data=f.names.map((_,k)=>f.rows.slice(1,501).map(r=>r.values[k]));
+  const cm=forecastCombinedIewmaCovariance(data,499).covarianceMatrix;
+  const matrix=fit.forecast.riskBreakdown.residual.map((row,i)=>row.map((v,j)=>{
+    let sum=v;
+    for(let k=0;k<6;k++)for(let l=0;l<6;l++)sum+=252*fit.factors[k].values[i]*cm[k][l]*fit.factors[l].values[j];
+    return sum;
+  }));
+  const outcome=panel.returns.map(r=>r.slice(500,505).reduce((a,b)=>a+b,0));
+  const expected=scoreForecast(matrix,outcome,input.weights,5);
+  for(const key of ['loss','predictedRisk','standardizedReturn'])close(p.estimates.hybrid[key],expected[key]);
+  assert.notEqual(p.estimates.hybrid.loss,p.estimates.ff.loss);
+  assert.notEqual(p.estimates.hybrid.loss,p.estimates.cm.loss);
 });
 
 test('Held-out forecasts match standalone model estimates at their actual formation date',()=>{

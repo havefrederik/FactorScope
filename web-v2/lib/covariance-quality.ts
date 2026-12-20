@@ -1,11 +1,12 @@
-import { buildIewmaExpertSnapshots, createCombinedIewmaPredictor, type MarketPayload, type CovarianceForecastAnalytics } from './analytics.ts';
+import { buildIewmaExpertSnapshots, createCombinedIewmaPredictor, type MarketPayload } from './analytics.ts';
 import { academicRisk, validateAcademicFactors } from './academic-factors.ts';
 import { ledoitWolf } from './shrinkage-risk.ts';
-import { forecastHorizons, type ForecastSessions } from './forecast-horizon.ts';
+import { commonCovariance, forecastHorizons, type ForecastSessions } from './forecast-horizon.ts';
 
 export const qualityModels = [
   { id: 'cm', label: 'CM-IEWMA', color: '#50d9c5' },
-  { id: 'ff', label: 'Fama–French + momentum · residual LW', color: '#f0b55b' },
+  { id: 'ff', label: 'FF5 + momentum · responsive', color: '#f0b55b' },
+  { id: 'hybrid', label: 'FF5 + momentum · CM-IEWMA on factors', color: '#ed8bb9' },
   { id: 'lw', label: 'Direct Ledoit–Wolf', color: '#acb8ce' },
   { id: 'iewma', label: 'IEWMA · 63 / 125 sessions', color: '#b394ff' },
 ] as const;
@@ -61,7 +62,7 @@ export function scoreForecast(annualMatrix: number[][], observed: number[], weig
 export function qualityPanel(input: QualityInput) {
   const { payload, tickers, weights, asOf, sessions } = input;
   if (!forecastHorizons.includes(sessions) || !tickers.length || new Set(tickers).size !== tickers.length || weights.length !== tickers.length || !weights.every(Number.isFinite)) throw Error('Choose a valid horizon and portfolio.');
-  if (!payload.academicFactors) throw Error('Published Fama–French data are needed to compare all four models. Reload the portfolio and try again.');
+  if (!payload.academicFactors) throw Error('Published Fama–French data are needed to compare risk models. Reload the portfolio and try again.');
   validateAcademicFactors(payload.academicFactors);
   const end = asOf < payload.academicFactors.through ? asOf : payload.academicFactors.through;
   const maps = tickers.map(t => new Map((payload.series[t]?.points ?? []).filter(p => p.date <= end).map(p => [p.date, p.close])));
@@ -81,15 +82,25 @@ export function qualityPanel(input: QualityInput) {
 export function evaluateCovarianceForecasts(input: QualityInput, progress: (done: number, total: number) => void = () => {}) : QualityResult {
   const { dates, returns } = qualityPanel(input), { tickers, weights, sessions, payload } = input;
   const experts = buildIewmaExpertSnapshots(returns), predict = createCombinedIewmaPredictor(returns, experts);
+  // Research comparison only. Fit the mixture on the six factor returns, using the
+  // same dates as stock CM-IEWMA. The origin index is the last observable return.
+  const factors=payload.academicFactors!;
+  const byDate=new Map(factors.rows.map(row=>[row.date,row.values]));
+  const panel=factors.names.map((_,k)=>dates.slice(1).map(date=>byDate.get(date)![k]));
+  const predictFactors=createCombinedIewmaPredictor(panel);
   const points: QualityPoint[] = [], total = Math.floor((returns[0].length - 500) / sessions);
   progress(0, total);
   for (let origin = 500; origin + sessions < dates.length; origin += sessions) {
     const asOf = dates[origin], cm = predict(origin - 1);
-    const ff = academicRisk(payload, { asOf, tickers } as CovarianceForecastAnalytics, weights, payload.academicFactors!, undefined, [], null, { sessions, weighting: 'Responsive' }).forecast;
+    const fit = academicRisk(payload,{asOf,tickers,references:[]},weights,factors,undefined,[],null,{sessions,weighting:'Responsive'},false);
+    const ff=fit.forecast;
+    const betas=tickers.map((_,i)=>fit.factors.map(f=>f.values[i]));
+    const common=commonCovariance(betas,predictFactors(origin-1).covarianceMatrix);
+    const hybrid=common.map((row,i)=>row.map((v,j)=>v+ff.riskBreakdown.residual[i][j]));
     const lw = ledoitWolf(returns.map(r => r.slice(origin - 252, origin))).covariance.map(r => r.map(v => v * 252));
     const iewma = experts[2][origin - 1].covariance.map(r => r.map(v => v * 252));
     const observed = returns.map(r => r.slice(origin, origin + sessions).reduce((s, v) => s + v, 0));
-    const matrices = { cm: cm.covarianceMatrix, ff: ff.covarianceMatrix, lw, iewma };
+    const matrices = { cm: cm.covarianceMatrix, ff: ff.covarianceMatrix, hybrid, lw, iewma };
     const estimates = Object.fromEntries(qualityModels.map(m => [m.id, scoreForecast(matrices[m.id], observed, weights, sessions)])) as QualityPoint['estimates'];
     // Fixed ex-ante reference: the 63-session volatility stage of the single IEWMA.
     // Same security scales, dates, outcomes and horizon for every correlation model.

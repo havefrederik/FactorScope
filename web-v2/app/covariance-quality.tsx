@@ -31,7 +31,7 @@ function QualityCharts({ result, correlationOnly }: { result: QualityResult; cor
         <text x={left} y={H-5}>{q[0].quarter}</text><text x={W-right} y={H-5} textAnchor="end">{q.at(-1)!.quarter}</text>
       </svg>
     </article>
-    <article className="panel"><header><h2>How CM-IEWMA adapts</h2><span>Model mixture · {point.asOf}</span></header>
+    <article className="panel"><header><h2>CM-IEWMA weights · stock returns</h2><span>Model mixture · {point.asOf}</span></header>
       <div className="quality-chart-legend">{pairs.map((p,i) => <span key={p}><i style={{ background: colors[i] }}/>{p} <strong>{percent(point.expertWeights[i])}</strong></span>)}</div>
       <svg className="quality-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="CM-IEWMA component weights through time. Use left and right arrows to inspect forecast dates." tabIndex={0} onPointerMove={e => inspect(e, points.length, setHover)} onPointerLeave={() => setHover(null)} onKeyDown={e => { if (['ArrowLeft','ArrowRight'].includes(e.key)) { e.preventDefault(); setHover(Math.min(points.length-1,Math.max(0,active+(e.key==='ArrowRight'?1:-1)))); } }}>
         <title>Volatility / correlation half-lives in sessions. Mixture weights are not portfolio allocations.</title>

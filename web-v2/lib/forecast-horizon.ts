@@ -44,13 +44,19 @@ export function responsiveCovariance(series: number[][], sessions: number, maxLa
   return correlation.map((row, i) => row.map((v, j) => v * scale[i] * scale[j]));
 }
 
+/** Map a factor covariance to stock space without changing its time units. */
+export function commonCovariance(betas:number[][], factors:number[][]) {
+  const cross=betas.map(b=>factors.map(row=>row.reduce((s,v,j)=>s+v*b[j],0)));
+  return betas.map(a=>cross.map(b=>a.reduce((s,v,i)=>s+v*b[i],0)));
+}
+
 /** Independent named/statistical/specific blocks, as an explicit factor-model
  * assumption. Residual LW correlations are retained and calibrated to fast
  * variances; the LW intensity is not claimed optimal for the final EWMA matrix.
  */
 export function tradingFactorCovariance(betas: number[][], factorHistory: number[][], statistical: number[][], specific: number[][], residualLw: number[][], sessions: number) {
   const factors = responsiveCovariance(factorHistory, sessions, 3);
-  const named = betas.map(a => betas.map(b => a.reduce((sum, ai, i) => sum + ai * b.reduce((s, bj, j) => s + factors[i][j] * bj, 0), 0)));
+  const named = commonCovariance(betas,factors);
   const pc = responsiveCovariance(statistical, sessions, 1);
   const specificVariances = specific.map(row => weightedHac([row.slice(-500)], 20, 1, sessions)[0][0]);
   const scale = specificVariances.map((v, i) => residualLw[i][i] > 1e-25 ? Math.sqrt(Math.max(0, v) / residualLw[i][i]) : 0);

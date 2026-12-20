@@ -6,6 +6,7 @@ import {build} from "esbuild";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {averagePairwiseCorrelation,rollingAveragePairwiseCorrelation} from "../lib/analytics.ts";
+import {researchPortfolio} from "../lib/diversification-portfolio.ts";
 import {exampleHoldingsSnapshot} from "../lib/example-portfolio.ts";
 import {withPublishedFactors} from "../lib/academic-factors.ts";
 import {optimizePortfolio} from "../lib/portfolio-optimizer.ts";
@@ -74,6 +75,21 @@ async function renderComponent(name,props){
     return renderToStaticMarkup(React.createElement(Component,props));
   }finally{await rm(dir,{recursive:true,force:true});}
 }
+
+test("Overview shows only the strategy close when prices extend beyond the factor cutoff",async()=>{
+  const dates=["2026-10-28","2026-10-29","2026-10-30","2026-11-02"];
+  const points=dates.map((date,i)=>({date,close:[100,110,105,130][i]}));
+  const payload={asOf:dates[2],priceThrough:dates[3],series:{A:{points},SPY:{points}}};
+  const account={tickers:["A"],rows:dates.slice(0,3).map((date,i)=>[date,points[i].close/100,[[0,1]],i===0,0])};
+  const example=researchPortfolio(account,payload,dates[0]);
+  const html=await renderComponent("example-portfolio",{example,payload,selectedDate:dates[2],firstMonth:"2026-10",
+    fixedCosts:true,stockNames:{A:"Company A"},sectors:{A:"Industrials"},renderDecomposition:()=>null,
+    valuation:{start:dates[2],date:dates[3],nav:1300000,change:.238,cash:0}});
+  assert.match(html,/Strategy history <time[^>]*>2026-10-30<\/time>/);
+  assert.ok(html.includes("$1,050,000"));
+  assert.ok(html.includes("Max drawdown</span><strong>-4.55%"));
+  assert.doesNotMatch(html,/Latest valuation|2026-11-02|1,300,000|Strategy beta|Historical market beta/);
+});
 
 test("The header explains the published factor cutoff without a date strip",async()=>{
   const factorDate="2026-10-30";
@@ -185,7 +201,7 @@ test("the risk comparison reports signed deltas, units, unchanged values and mis
   assert.ok(rows.every(r=>!r.endsWith('<td>—</td>')));
   assert.match(html,/\+30.00 pp \/ −30.00 pp/);
   assert.match(html,/0.00 pp \/ −30.00 pp/);
-  assert.match(html,/0.00 \/ −0.36/);
+  assert.match(html,/0\.000 \/ −0\.360/);
   assert.match(html,/\+2.31 pp/);
   assert.match(html,/\+1 \/ \+/);
   const noSplit=await renderComponent("compact-risk-summary",{...props,forecast:{...forecast,marketBetas:undefined,riskBreakdown:undefined}});

@@ -66,12 +66,12 @@ test("Calendar alignment preserves the raw price endpoint without exposing subse
   assert.equal(withPublishedFactors(market,factors).priceThrough,market.priceThrough);
 });
 
-async function renderComponent(name,props){
+async function renderComponent(name,props,exportName="default"){
   const dir=await mkdtemp(new URL("../.release-render-",import.meta.url));
   try{
     const outfile=dir+"/component.mjs";
     await build({entryPoints:[fileURLToPath(new URL("../app/"+name+".tsx",import.meta.url))],outfile,bundle:true,platform:"node",format:"esm",packages:"external",jsx:"automatic",alias:{"@":fileURLToPath(new URL("..",import.meta.url))},logLevel:"silent"});
-    const {default:Component}=await import(outfile);
+    const Component=(await import(outfile))[exportName];
     return renderToStaticMarkup(React.createElement(Component,props));
   }finally{await rm(dir,{recursive:true,force:true});}
 }
@@ -92,10 +92,11 @@ test("Overview shows only the strategy close when prices extend beyond the facto
   assert.doesNotMatch(html,/Latest valuation|2026-11-02|1,300,000|Strategy beta|Historical market beta/);
 });
 
-test("The header explains the published factor cutoff without a date strip",async()=>{
+test("The header only reports loading, errors or an earlier model date",async()=>{
   const factorDate="2026-10-30";
   const current=await renderComponent("data-dates",{modelDate:factorDate,factorDate});
-  assert.match(current,/Models run through the last date with published factor data/);
+  assert.equal(current,"");
+  assert.equal(await renderComponent("data-dates",{}),"");
   const earlier=await renderComponent("data-dates",{modelDate:"2026-09-25",factorDate});
   assert.match(earlier,/This view ends before the latest published factor date/);
   for(const view of [current,earlier]){
@@ -106,6 +107,14 @@ test("The header explains the published factor cutoff without a date strip",asyn
     assert.doesNotMatch(status,/2026-|published factor/);
     assert.match(status,flag==="failed"?/Data unavailable/:/Loading/);
   }
+});
+
+test("The chart cutoff is an accessible, initially hidden explanation",async()=>{
+  const html=await renderComponent("data-dates",{end:97,onInspect:()=>{}},"FactorDateInfo");
+  assert.match(html,/<button[^>]+aria-label="Factor data availability"/);
+  const id=html.match(/aria-describedby="([^"]+)"/)?.[1];
+  assert.ok(id && html.includes(`id="${id}" role="tooltip" hidden`));
+  assert.match(html,/publicly available Fama–French factor data and matching prices/);
 });
 
 test("Proposal shows fixed targets, binding constraints, covered risk and two-sided execution cost",async()=>{

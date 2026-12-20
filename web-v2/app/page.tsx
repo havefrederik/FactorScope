@@ -10,7 +10,7 @@ import {positionForecast} from "@/lib/portfolio-risk-summary";
 import {defaultForecastOptions,horizonLabel} from '@/lib/forecast-horizon';
 import SecurityChartOverlays from "./security-holding-chart";
 import {securityHoldingHistory, securityPortfolioDecomposition, alignSecurityOverlay, type SecurityHoldingHistory} from "@/lib/security-holding-history";
-import DataDates from "./data-dates";
+import DataDates, {FactorDateInfo} from "./data-dates";
 import OverviewRiskSummary from './overview-risk-summary';
 import type {KeyboardEvent as ReactKeyboardEvent, ReactNode} from 'react';
 import ScenarioWorkspace from "./scenario-workspace";
@@ -355,6 +355,7 @@ function DecompositionChart({ decomposition, security = false, history = null, c
         </svg>
         <div className="decomposition-date-axis">{inspecting&&<b className="decomposition-hover-date" style={{left:`${x(readoutIndex)}%`,transform:`translateX(${readoutIndex<length*.1?0:readoutIndex>length*.9?-100:-50}%)`}}>{readoutDate}</b>}{dateTickIndexes.map((index,tickIndex)=><span key={decomposition.dates[index]} className={tickIndex===0?"first":tickIndex===dateTickIndexes.length-1?"last":""} style={{left:`${x(index)}%`}}>{formatDateTick(decomposition.dates[index])}</span>)}</div>
       </div>
+      {decomposition.model==="Published FF5 + momentum" && <FactorDateInfo end={x(length-1)} onInspect={()=>setInspectedDate(null)}/>}
     </div>
   </>;
 }

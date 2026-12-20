@@ -187,6 +187,27 @@
 }
 .app-shell .decomposition-toolbar b {font: inherit; color: var(--muted)}
 .app-shell .decomposition-frame {margin: 10px var(--pad) 0}
+/* Align to the final tick in the plot column, outside the chart slider. */
+.factor-date-info {
+  grid-column: -3 / -2; grid-row: 1; align-self: end; justify-self: start;
+  position: relative; z-index: 6;
+}
+.factor-date-info button {
+  display: grid; place-items: center; width: 28px; height: 24px; padding: 3px 0 0;
+  background: transparent; color: var(--muted); border: 0; border-radius: 4px; cursor: help;
+}
+.factor-date-info button span {
+  display: grid; place-items: center; width: 14px; height: 14px;
+  font: 600 10px/1 var(--font-geist-sans, Arial), sans-serif; border: 1px solid currentColor; border-radius: 50%;
+}
+.factor-date-info button:is(:hover, :focus-visible) {color: var(--text)}
+.factor-date-info button:focus-visible {outline: 2px solid var(--focus); outline-offset: -2px}
+.factor-date-info [role="tooltip"] {
+  position: absolute; bottom: 100%; right: 5px; width: min(255px, 70vw, calc(100cqw - 50px));
+  background: var(--panel); color: var(--text); border: 1px solid var(--stroke);
+  padding: 8px 10px; border-radius: 5px; box-shadow: 0 3px 12px rgb(0 0 0 / 25%);
+  font-size: 12px; line-height: 1.45; text-align: left; white-space: normal;
+}
 .app-shell .portfolio-chart-frame .decomposition-legend.has-betas:not(.folded) {width: 350px}
 .app-shell .decomposition-legend {color: var(--secondary)}
 .app-shell .decomposition-legend.has-betas {

@@ -23,6 +23,11 @@ export function factorWindow(payload:MarketPayload, requested:string, tickers:st
   return {asOf,rows,prices,missing,tickers:[...prices.keys()]};
 }
 
+// The replay also needs the fitted loadings to measure subsequent residual P&L.
+export function fitPublishedRisk(payload:MarketPayload,tickers:string[],weights:number[],asOf:string,options:ForecastOptions=defaultForecastOptions) {
+  return academicRisk(payload,{tickers,asOf,references:[]},weights,payload.academicFactors!,undefined,[],null,options,false);
+}
+
 export function defaultRiskForecast(payload:MarketPayload,holdings:AnalyticsHolding[],date?:string,
     includeCandidates=false, options:ForecastOptions=defaultForecastOptions, withReferences=false):CovarianceForecastAnalytics{
   const capital=holdings.reduce((a,h)=>a+h.value,0);
@@ -31,7 +36,7 @@ export function defaultRiskForecast(payload:MarketPayload,holdings:AnalyticsHold
   const {tickers,asOf,rows,prices}=factorWindow(payload,date||payload.asOf||payload.academicFactors?.through||'',stocks.map(h=>h.ticker));
   const weights=tickers.map(t=>stocks.find(h=>h.ticker===t)!.value/capital);
   if(!tickers.length||(!includeCandidates&&!weights.some(Boolean)))throw Error('No held stocks have 252 aligned returns on this date.');
-  const estimate=(end:string)=>academicRisk(payload,{tickers,asOf:end,references:[]},weights,payload.academicFactors!,undefined,[],null,options,false).forecast;
+  const estimate=(end:string)=>fitPublishedRisk(payload,tickers,weights,end,options).forecast;
   const forecast:CovarianceForecastAnalytics=estimate(asOf);
   if(withReferences){
     // Historical references use the same positions and daily excess-return units.

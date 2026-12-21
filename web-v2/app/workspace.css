@@ -690,3 +690,94 @@
   .workspace .beta-comparison > div:first-child {grid-column:1/-1}
   .workspace .beta-comparison strong {font-size:19px}
 }
+
+/* Risk Targeting */
+.workspace .vt-nav {margin-bottom:var(--gap)}
+.vt {
+  --vt-primary:#71cabb; --vt-reference:#b0bbd3;
+  display:grid; min-width:0; gap:var(--gap); font-size:var(--label); font-variant-numeric:tabular-nums;
+}
+.vt-top {display:grid; grid-template-columns:minmax(325px,.72fr) minmax(0,1.65fr); align-items:start; gap:var(--gap)}
+.vt .panel {min-width:0; overflow:hidden}
+.vt .panel-title, .vt-status, .vt-field {display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap}
+.vt .panel-title > :is(a,span), .vt-fields p, .vt-note, .vt-applied, .vt-status, .vt-legend, .vt-lead span {
+  color:var(--muted); line-height:1.55; font-size:var(--measure)
+}
+.vt .panel-title > a, .vt-link {text-underline-offset:3px; text-decoration:underline}
+.vt-fields {padding:0 var(--pad) var(--pad)}
+.vt-field {padding:12px 0; border-bottom:1px solid var(--line); color:var(--secondary)}
+.vt-field > span {
+  display:flex; gap:8px; justify-content:space-between; align-items:center; color:var(--muted);
+  padding:0 10px; height:34px; background:var(--control); border:1px solid var(--stroke); border-radius:4px;
+}
+.vt-field > span:focus-within {border-color:var(--focus)}
+.vt-field input {width:112px; padding:0; outline:none; color:var(--text); background:transparent; text-align:right; appearance:textfield}
+.vt-field input::-webkit-inner-spin-button {appearance:none}
+.vt summary, .vt-link {cursor:pointer; color:var(--secondary); font-weight:500}
+.vt summary {padding:12px var(--pad)}
+.vt summary:hover, .vt .panel-title > a:hover, .vt-link:hover {color:white}
+.vt-extra {border-bottom:1px solid var(--line)}
+.vt-extra summary {padding-inline:0}
+.vt-extra .vt-field {padding:6px 0; border-bottom:0}
+.vt-link {font-size:var(--measure); margin:7px 0 13px}
+.vt-fields p {margin:14px 0}
+.vt .lab-actions button {flex:1; min-height:34px}
+.vt-lead {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; padding:14px var(--pad) 10px}
+.vt-lead strong {display:block; font-size:clamp(18px,2vw,27px); font-weight:550; letter-spacing:-.025em; margin-top:4px; overflow-wrap:anywhere}
+.vt .vt-warn, .vt .panel-title > span.vt-warn {color:#ebc283}
+.vt .vt-ok {color:var(--vt-primary)}
+.vt-status {padding:0 var(--pad) 12px}
+.vt-status b {font-weight:550}
+.vt-scroll {overflow:auto; min-width:0; max-width:100%}
+.vt table {width:100%; text-align:right; border-collapse:collapse; font-size:var(--label)}
+.vt :is(th,td) {padding:8px var(--pad); border-bottom:1px solid var(--line); white-space:nowrap; line-height:1.35; color:var(--secondary)}
+.vt th {font-weight:500}
+.vt th:first-child {text-align:left}
+.vt thead th {font-size:var(--measure); background:var(--header); color:var(--muted); position:sticky; top:0}
+.vt tbody td:last-child {color:var(--text); font-weight:550}
+.vt-trades, .vt-events {max-height:325px; scrollbar-gutter:stable}
+.vt-events {margin-top:12px}
+.vt-applied, .vt-legend {display:flex; align-items:baseline; gap:6px 17px; flex-wrap:wrap}
+.vt-applied {border-bottom:1px solid var(--line); padding:10px var(--pad)}
+.vt-applied b, .vt-legend strong {color:var(--text); font-weight:550}
+.vt-results {display:grid; grid-template-columns:minmax(0,1fr) minmax(390px,34%); align-items:start}
+.vt-graph {min-width:0; padding:12px var(--pad) 0}
+.vt-results > .vt-scroll {border-left:1px solid var(--line)}
+.vt-results > .vt-scroll tr:last-child > * {border-bottom:0}
+.vt-results .vt-scroll :is(th,td) {padding:8px 12px}
+.vt-note {padding:10px var(--pad); margin:0; overflow-wrap:anywhere}
+.vt-history > .vt-note {border-top:1px solid var(--line)}
+.vt-legend {margin:15px 0 0; min-height:24px}
+.vt-legend span {display:flex; gap:6px; align-items:center; color:var(--secondary)}
+.vt-legend i {width:16px; height:0; border-top:2px solid var(--vt-primary)}
+.vt-legend span:nth-of-type(2) i {border-color:var(--vt-reference)}
+.vt-legend span:last-child i {border-color:var(--amber); border-top-style:dashed}
+.vt-plot {margin:18px 7px 20px 56px; height:198px; position:relative; cursor:crosshair; touch-action:pan-y}
+.vt-plot svg {width:100%; height:100%; position:absolute; inset:0; overflow:visible}
+.vt-plot svg > * {vector-effect:non-scaling-stroke}
+.vt-plot > i {width:7px; height:7px; border-radius:50%; position:absolute; transform:translate(-50%,-50%); pointer-events:none}
+.vt-gridline, .vt-axis {position:absolute; width:100%; color:var(--muted); font-size:11px}
+.vt-gridline {border-top:1px solid var(--line)}
+.vt-gridline span {position:absolute; right:calc(100% + 9px); top:0; transform:translateY(-50%)}
+.vt-axis {display:flex; top:calc(100% + 6px); justify-content:space-between}
+.vt-chart .vt-note {padding:12px 0 10px}
+@media (max-width:980px) {
+  .vt-results {grid-template-columns:1fr}
+  .vt-results > .vt-scroll {border-left:0}
+  .vt-top {grid-template-columns:310px minmax(0,1fr)}
+}
+@media (max-width:790px) {
+  .vt-top {grid-template-columns:1fr}
+  .vt-graph .segmented {gap:0}
+  .vt-graph .segmented > button {padding-inline:7px}
+}
+@media (max-width:510px) {
+  .vt-lead {grid-template-columns:1fr; gap:5px}
+  .vt-lead > div {display:flex; align-items:center; justify-content:space-between; gap:8px}
+  .vt-lead strong {margin:0; font-size:17px}
+  .vt :is(th,td), .vt-results .vt-scroll :is(th,td) {padding:9px 7px; font-size:11px}
+  .vt-proposal > .vt-scroll th:first-child, .vt-results > .vt-scroll th:first-child {white-space:normal}
+  .vt-plot {height:158px; margin-left:47px}
+  .vt-history .vt-graph > .segmented > button {font-size:11px; padding-inline:5px}
+  .vt-settings .vt-field .segmented > button {padding-inline:6px}
+}

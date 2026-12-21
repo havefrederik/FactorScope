@@ -50,6 +50,29 @@
 .portfolio-tools {flex-wrap: wrap; max-width: 100%; gap: 6px}
 .portfolio-tools button {background: transparent; color: var(--secondary)}
 .portfolio-tools button:hover, .chart-period summary:hover {background: var(--hover); border-color: var(--muted)}
+.portfolio-edit-actions {display: flex; align-items: center; gap: inherit}
+.portfolio-coverage-slot:empty {display: none}
+.portfolio-coverage {position: relative}
+.app-shell .portfolio-tools button.coverage-trigger {
+  display: grid; place-items: center; width: 30px; height: 32px; border: 0; padding: 0;
+  background: transparent; color: #ff9299; border-radius: 50%;
+}
+.coverage-trigger span {
+  display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  font: 650 12px/1 var(--font-geist-sans), sans-serif; border: 1px solid currentColor;
+  background: #48282c; box-shadow: 0 0 0 3px #ef707812;
+}
+.coverage-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) span {
+  color: #1b1113; background: #ff9299; border-color: #ff9299;
+}
+.coverage-details {
+  position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; width: min(295px, 100vw - 2 * var(--gutter));
+  max-height: 55dvh; overflow: auto; overflow-wrap: anywhere; padding: 12px 14px;
+  background: var(--header); color: var(--text); border: 1px solid var(--stroke); border-radius: 6px;
+  box-shadow: 0 6px 20px #0006; font-size: 12px; line-height: 1.5;
+}
+.coverage-details p {margin: 5px 0 8px; color: var(--secondary)}
+.coverage-details a {color: var(--secondary); text-underline-offset: 3px; text-decoration: underline}
 .app-shell .workspace {padding: 0 var(--gutter) 32px}
 .workspace > .section-tabs {
   background: none; width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
@@ -147,11 +170,11 @@
 .workspace .panel :where(tbody td) {border-color: var(--line)}
 .workspace :is(.lab-note, .stat-note, .optimizer-factor-note, .covariance-comparison-note, .archive-table-note,
     .hedge-validation-caption, .holdings-definitions, .compare-context) {font-size: var(--measure); line-height: 1.55; color: var(--muted)}
-.app-shell :is(.prototype-warning, .risk-summary-coverage, .benchmark-coverage, .csv-import-status) {
+.app-shell :is(.prototype-warning, .benchmark-coverage, .csv-import-status) {
   background: #23211b; border-color: #564930; font-size: var(--measure); color: #d7cebb; line-height: 1.5;
 }
-.app-shell :is(.prototype-warning, .risk-summary-coverage, .benchmark-coverage) :is(span, strong, b) {color: #e4c080; font-size: var(--measure); letter-spacing: normal}
-.app-shell :is(.prototype-warning, .risk-summary-coverage, .benchmark-coverage) p {font-size: inherit; color: inherit; margin: 0}
+.app-shell :is(.prototype-warning, .benchmark-coverage) :is(span, strong, b) {color: #e4c080; font-size: var(--measure); letter-spacing: normal}
+.app-shell :is(.prototype-warning, .benchmark-coverage) p {font-size: inherit; color: inherit; margin: 0}
 .workspace .prototype-note {padding: 9px var(--pad); margin: 0 0 var(--gap); gap: 5px 14px}
 .workspace .prototype-note > span {white-space: nowrap; font-weight: 600; text-transform: none}
 .workspace .prototype-error {color: #f0b3b4; font-size: var(--label)}
@@ -231,8 +254,6 @@
 .workspace .overview-summary .strategy-close {font-size: var(--title); gap: 5px 10px; align-items: baseline}
 .workspace .overview-summary .strategy-close strong {font-size: 15px}
 .workspace .compact-risk-summary .risk-summary-context {font-size: var(--measure); line-height: 1.45; padding: 0 var(--pad) 10px}
-.workspace .risk-summary-coverage {padding: 9px var(--pad)}
-.workspace .risk-summary-coverage strong {display: inline; margin-right: 6px}
 .workspace .risk-summary-table :is(th,td) {font-size: var(--measure)}
 .workspace .position-forecast :is(.position-head, .position-row) {
   padding: 9px var(--pad); border-color: var(--line); font-size: var(--label); gap: 12px; align-items: center;
@@ -403,10 +424,6 @@
 
 /* Historical correlations */
 .workspace .correlation-workspace {grid-template-columns: minmax(0, 1fr); gap: var(--gap)}
-.workspace .correlation-metrics {grid-template-columns: repeat(4, minmax(0,1fr)); margin: 0}
-.workspace .correlation-metrics .metric {padding: 12px var(--pad); min-height: 0; gap: 5px}
-.workspace .correlation-metrics .metric strong {font: 550 22px/1.35 var(--font-geist-sans), sans-serif}
-.workspace .correlation-metrics .metric small {font-size: var(--measure); font-variant-numeric: tabular-nums}
 .correlation-workspace :is(.rolling-correlation-chart,.pair-correlation-chart) {
   height: 255px; margin: 8px var(--pad) 14px; border: 0; container-type: inline-size;
 }
@@ -437,12 +454,6 @@
 }
 .correlation-workspace .pair-detail-head {flex-wrap: wrap; gap: 10px}
 .correlation-workspace .pair-movers > div span, .correlation-workspace .pair-movers button :is(span, strong, b) {font-size: 11px}
-@media (max-width: 900px) {
-  .workspace .correlation-metrics {grid-template-columns: repeat(2, minmax(0,1fr))}
-  .workspace .correlation-metrics .metric {border: 0}
-  .workspace .correlation-metrics .metric:nth-child(odd) {border-right: 1px solid var(--line)}
-  .workspace .correlation-metrics .metric:nth-child(-n+2) {border-bottom: 1px solid var(--line)}
-}
 
 /* Documentation has a reading measure, distinct from full-width data tables. */
 .app-shell[data-section="About"] .topbar {position: sticky; top: 0}
@@ -502,6 +513,7 @@
   .toolbar-dates .date-control > span {min-width: 38px}
   .toolbar-dates .date-control label {padding-inline: 5px}
   .portfolio-toolbar .portfolio-tools {order: 2; gap: 5px; width: auto; margin: 0 auto 0 0}
+  .portfolio-edit-actions {flex: 1 1 auto}
   .portfolio-toolbar .portfolio-tools button {flex: 1 1 auto; justify-content: center; padding-inline: 7px; font-size: 11px}
   .workspace .risk-view-tabs {display: grid; width: 100%; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch}
   .workspace .risk-view-tabs button {font-size: 11px; padding: 6px}
@@ -541,7 +553,8 @@
   .portfolio-toolbar .portfolio-switcher {min-width: 0; flex: 1}
   .portfolio-toolbar .portfolio-switcher select {width: 100%; font-size: 12px}
   .portfolio-toolbar .toolbar-value {font-size: 12.5px}
-  .portfolio-toolbar .portfolio-tools {width: 100%; flex-wrap: wrap}
+  .portfolio-toolbar .portfolio-tools {width: 100%; flex-wrap: wrap; position: relative}
+  .portfolio-coverage {position: static}
   .app-shell[data-section="Portfolio Construction"] .portfolio-tools {display: grid; grid-template-columns: 1fr 1fr}
   .workspace > .section-tabs {gap: 0; justify-content: space-between}
   .workspace > .section-tabs button {padding-inline: 2px; font-size: 11px}
@@ -565,6 +578,13 @@
   .toolbar-dates .date-control input {width: 100%; min-width: 0}
 }
 
+
+@media (max-width: 364px) {
+  .portfolio-toolbar .portfolio-tools {gap: 4px}
+  .portfolio-toolbar .portfolio-tools button {padding-inline: 3px}
+  .portfolio-toolbar .portfolio-tools .icon {display: none}
+  .app-shell .portfolio-tools button.coverage-trigger {width: 26px}
+}
 
 /* Portfolio construction */
 .construction-controls, .saved-allocation-note, .save-portfolio-form label {

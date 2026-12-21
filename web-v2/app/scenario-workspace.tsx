@@ -1,5 +1,6 @@
 "use client";
 import MethodologyLink from "./methodology-link";
+import {CoverageInfo} from "./portfolio-data-notice";
 import { useMemo, useState, type ReactNode } from "react";
 import { buildAnalytics, buildPortfolioDecomposition, type CovarianceForecastAnalytics, type MarketPayload, type PortfolioAnalytics, type SecurityDecomposition } from "@/lib/analytics";
 import { coveredHistoricalScenario, modeledScenario, type ScenarioHolding } from "@/lib/scenario-analysis";
@@ -34,7 +35,7 @@ export default function ScenarioWorkspace({mode,setMode,market,setMarket,tech,se
       {!isHistorical&&<div className="stress-custom"><h3>Custom shock</h3><label>Market <strong>{market.toFixed(1)}%</strong><input aria-label="Custom market shock" type="range" min="-30" max="20" step=".5" value={market} onChange={e=>{setMarket(Number(e.target.value));setSelected("custom");}}/></label><label>Technology overlay <strong>{tech.toFixed(1)}%</strong><input aria-label="Custom technology overlay" type="range" min="-30" max="20" step=".5" value={tech} onChange={e=>{setTech(Number(e.target.value));setSelected("custom");}}/></label></div>}
     </aside><div className="stress-detail"><article className="panel"><header className="panel-title"><h3>{choices.find(c=>c.id===id)?.label}</h3><span>{isHistorical?`${selectedEvent?.start} — ${selectedEvent?.end}`:`Mkt−RF ${selectedShock?.market}% · technology overlay ${selectedShock?.tech}%`}</span></header>
       {isHistorical&&!selectedEvent?.result.windowCovered?<p className="compare-error" role="status">SPY history does not span this event.</p>:<>
-        {!!result?.missing.length&&<p className="risk-summary-coverage" role="status"><strong>Partial coverage</strong>Excluded from this scenario · {result.missing.join(", ")}</p>}
+        {!!result?.missing.length&&<CoverageInfo key={id}>Excluded from this scenario · {result.missing.join(", ")}</CoverageInfo>}
         {impact===null&&<p className="compare-error" role="status">No positions have the required {isHistorical?"event prices":"sensitivities or sector data"}.</p>}
       </>}
       {impact!==null&&<div className="stress-impact"><div><span>{result?.missing.length?"Covered impact":"Portfolio impact"}</span><strong className={impact<0?"negative":"positive"}>{money(impact)}</strong></div><div><span>Return on portfolio value</span><strong>{pct(impact/total)}</strong></div></div>}

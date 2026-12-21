@@ -17,7 +17,7 @@ import ScenarioWorkspace from "./scenario-workspace";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import StatisticalModel from "./statistical-model";
 import AboutMethodology from "./about-methodology";
-import PortfolioDataNotice from "./portfolio-data-notice";
+import PortfolioDataNotice, {CoverageTarget} from "./portfolio-data-notice";
 import { parseForecastBook, parseHoldingsBundle, parsePrices, withUploadedPrices, type ForecastBook, type UploadedPrices, type CsvKind } from "@/lib/portfolio-imports";
 import { priceUniverse, normalizeYahooSymbol } from "@/lib/market-data-request";
 import CsvUploadDialog from "./csv-upload-dialog";
@@ -392,8 +392,8 @@ function RollingCorrelationChart({ points, label }: { points: RollingCorrelation
   </div>;
 }
 
-function correlationChange(value:number|null,precision=2){
-  return value===null?"—":`${value>0?"+":""}${value.toFixed(precision)}`;
+function correlationChange(value:number|null){
+  return value===null?"—":`${value>0?"+":""}${value.toFixed(2)}`;
 }
 
 function correlationCellColor(value:number){const opacity=.14+Math.abs(value)*.62;return value>=0?`rgba(38,211,199,${opacity})`:`rgba(240,107,120,${opacity})`}
@@ -445,7 +445,7 @@ function PairwiseCorrelationExplorer({ pairs, tickers, selectedKey, onSelect, pa
 
 function CorrelationAnalysis({ payload, holdings, startDate, endDate }: { payload: MarketPayload; holdings: Holding[]; startDate: string; endDate: string }) {
   const [selectedPairKey,setSelectedPairKey]=useState("");
-  const {tickers,current,prior,rolling,pairs}=useMemo(()=>{
+  const {tickers,rolling,pairs}=useMemo(()=>{
     const stocks=holdings.filter(h=>h.ticker!=="CASH"&&h.value!==0&&payload.series[h.ticker]);
     const day=86400000;
     const start=Date.parse(startDate);
@@ -453,30 +453,20 @@ function CorrelationAnalysis({ payload, holdings, startDate, endDate }: { payloa
     const priorStart=new Date(start-day-(Date.parse(endDate)-start)).toISOString().slice(0,10);
     return {
       tickers:stocks.map(h=>h.ticker),
-      current:averagePairwiseCorrelation(payload,stocks,startDate,endDate),
-      prior:averagePairwiseCorrelation(payload,stocks,priorStart,priorEnd),
       // Allow the first displayed close to use a full trailing window.
       rolling:rollingAveragePairwiseCorrelation(payload,stocks,"",endDate,20).filter(p=>p.date>=startDate),
       pairs:pairwiseCorrelationAnalysis(payload,stocks,priorStart,priorEnd,startDate,endDate),
     };
   },[payload,holdings,startDate,endDate]);
-  const change=current.pairCount&&prior.pairCount?current.averageCorrelation-prior.averageCorrelation:null;
-  const period=(sample:typeof current)=>sample.pairCount?`${sample.startDate} — ${sample.endDate}`:"Insufficient history";
   return <section className="correlation-workspace">
-    <section className="metrics correlation-metrics">
-      <Metric label="AVERAGE CORRELATION" value={current.pairCount?current.averageCorrelation.toFixed(3):"—"} sub={period(current)}/>
-      <Metric label="PRIOR AVERAGE" value={prior.pairCount?prior.averageCorrelation.toFixed(3):"—"} sub={period(prior)}/>
-      <Metric label="CHANGE" value={correlationChange(change,3)} sub="Selected minus prior period"/>
-      <Metric label="SECURITY PAIRS" value={current.pairCount.toLocaleString()} sub={`${tickers.length} priced holdings`}/>
-    </section>
-    <article className="panel correlation-average-panel">
-      <PanelTitle title="Portfolio correlation through time" meta="Rolling 20 trading days · average across pairs"/>
-      <RollingCorrelationChart points={rolling}/>
-    </article>
     <article className="panel correlation-pairwise-panel">
       <PanelTitle title="Pairwise correlation explorer" meta={`${startDate} — ${endDate}`}/>
       <PairwiseCorrelationExplorer pairs={pairs} tickers={tickers} selectedKey={selectedPairKey} onSelect={setSelectedPairKey}
         payload={payload} startDate={startDate} endDate={endDate}/>
+    </article>
+    <article className="panel correlation-average-panel">
+      <PanelTitle title="Portfolio correlation through time" meta="Rolling 20 trading days · average across pairs"/>
+      <RollingCorrelationChart points={rolling}/>
     </article>
   </section>;
 }
@@ -718,6 +708,7 @@ export default function Home() {
   const [shortBorrowRate,setShortBorrowRate]=useState(1);
   const editorOrigin=useRef(0);
   const editorToggle=useRef<HTMLButtonElement>(null);
+  const [coverageTarget,setCoverageTarget]=useState<HTMLDivElement|null>(null);
   function closeEditor(){
     setEditing(false);
     requestAnimationFrame(()=>{
@@ -1028,14 +1019,17 @@ export default function Home() {
         <span className="toolbar-holdings">{(isAI&&view==="Overview"&&overviewSnapshot?overviewSnapshot.holdings:holdings).filter(h=>h.ticker!=="CASH"&&h.value!==0).length} positions · USD{hasShort?` · ${(grossExposure/Math.max(total,1)*100).toFixed(0)}% gross`:""}</span>
         <div className="portfolio-tools">
           {primarySection==="Portfolio Construction"&&<button onClick={()=>downloadHoldings(overviewData,holdings,portfolioName,analysisEnd)}>Export holdings ↓</button>}
-          {!isPublishedFund&&!isArchivedPortfolio&&<button ref={editorToggle} type="button"
+          {!isPublishedFund&&!isArchivedPortfolio&&<div className="portfolio-edit-actions">
+            <div className="portfolio-coverage-slot" ref={setCoverageTarget}/>
+            <button ref={editorToggle} type="button"
             aria-expanded={editing} aria-controls="portfolio-editor"
             disabled={!editing&&(isResearch||isAI||isExample)&&!overviewSnapshot}
             onClick={()=>{
               if(editing)return closeEditor();
               editorOrigin.current=window.scrollY;
               setEditing(true);
-            }}>{editing?"Close editor":isReadOnlyPortfolio?"Customize portfolio":"Edit portfolio"}</button>}
+            }}>{editing?"Close editor":isReadOnlyPortfolio?"Customize portfolio":"Edit portfolio"}</button>
+          </div>}
           <button type="button" onClick={()=>openUpload("holdings")}><Icon name="upload"/>Upload CSV</button>
           {activeSaved?<button onClick={deleteSelected}>Delete portfolio</button>:<button onClick={resetDemo}>Reset demo</button>}
         </div>
@@ -1051,6 +1045,7 @@ export default function Home() {
       {importNotice&&<div className="csv-import-status" role="status">{importNotice}<button aria-label="Dismiss upload status" onClick={()=>setImportNotice("")}>×</button></div>}
       <CsvUploadDialog initialKind={csvKind} loaded={{forecasts:forecastBook?.name,prices:uploadedPrices?.name}} onRemove={removeImport} open={csvUploadOpen} onClose={()=>setCsvUploadOpen(false)} onGuide={openCsvGuide} onUpload={upload}/>
 
+      <CoverageTarget.Provider value={coverageTarget}>
       <section className="workspace">
         {primarySection === "Portfolio & Risk" && <div className="section-tabs" role="tablist" aria-label="Portfolio and risk views">
           {(["Overview","Positions","Risk analysis","Benchmarks","Security","Events"] as const).filter(tab=>tab!=="Events"||!(isResearch||isAI||isExample||isArchivedPortfolio)).map(tab=><button key={tab} role="tab" aria-selected={portfolioRiskTab===tab} tabIndex={portfolioRiskTab===tab?0:-1} disabled={isArchivedPortfolio&&tab!=="Overview"} className={portfolioRiskTab===tab?"active":""} onClick={()=>{
@@ -1083,7 +1078,10 @@ export default function Home() {
             onBaseline={isReadOnlyPortfolio?undefined:()=>setBaselineHoldings(holdings.map(item=>({...item})))}/>}
         {isArchivedPortfolio&&primarySection!=="About"?<PublishedDowPortfolio/>:(isResearch||isExample||isAI)&&primarySection!=="About"&&(view==="Overview"||!overviewSnapshot)?exampleWorkspace:<>
 
-        {primarySection!=="About"&&<PortfolioDataNotice holdings={matrixView||positionView||view==="Security Analysis"||view==="Strategy Analysis"?holdings.filter(h=>h.value!==0):holdings} missingPrices={view==="Scenario Lab"||view==="Hedge Support"||view==="Test results"||view==="Benchmarks"?[]:view==="Overview"&&overviewRisk.forecast?missingHoldings.filter(ticker=>overviewRisk.forecast!.tickers.includes(ticker)):missingHoldings} riskTickers={noticeForecast?.tickers} error={dataError} invalidRequest={dataErrorKind==="request"} onRetry={loadMarketData}/> }
+        {primarySection!=="About"&&<PortfolioDataNotice
+          holdings={includeCandidates?holdings:holdings.filter(h=>h.value!==0)}
+          missingPrices={view==="Scenario Lab"||view==="Hedge Support"||view==="Test results"||view==="Overview"&&overviewRisk.forecast?[]:missingHoldings}
+          riskTickers={noticeForecast?.tickers} error={dataError} invalidRequest={dataErrorKind==="request"} onRetry={loadMarketData}/>}
         <div className={primarySection === "About" ? "page-head about-page-head" : "sr-only"}>
           <div className="page-heading-copy"><h1>{displayedViewCopy[0]}</h1>{primarySection!=="About"&&<p>{displayedViewCopy[1]}</p>}</div>
 
@@ -1134,6 +1132,7 @@ export default function Home() {
           }}/></div>}
         <footer className="site-footer"><span>FactorScope</span><p>Daily US equity portfolio analytics</p></footer>
       </section>
+      </CoverageTarget.Provider>
       {view !== "Security Analysis" && drilldownTicker && selectedHolding && marketData && <SecurityDrilldown holding={selectedHolding} security={securityAnalytics} forecast={securityForecast} position={securityRisk} total={total} history={securityHistory} onMethodology={openSecurityMethodology} onClose={() => setDrilldownTicker(null)} />}
     </main>
   );

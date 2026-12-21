@@ -1,6 +1,6 @@
-import MethodologyLink from "./methodology-link";
+import {CoverageInfo} from "./portfolio-data-notice";
 import { coverageMessage, type ExcludedHolding } from "@/lib/optimizer-coverage";
 
 export default function OptimizerCoverageNotice({excluded}:{excluded:ExcludedHolding[]}) {
-  return excluded.length ? <div className="prototype-note prototype-warning" role="status"><span>Partial coverage</span><p>{coverageMessage(excluded)} <MethodologyLink section="data">Details in About</MethodologyLink></p></div> : null;
+  return excluded.length ? <CoverageInfo>{coverageMessage(excluded)}</CoverageInfo> : null;
 }

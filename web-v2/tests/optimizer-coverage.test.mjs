@@ -93,12 +93,25 @@ test('optimizer and comparison render covered stocks, an explicit warning and us
         React.createElement(DataNotice,noticeProps),
         React.createElement(components['portfolio-optimizer'],{...props,historyTestOpen,showCoverageNotice:false})));
       assert.equal((page.match(/Partial coverage/g)||[]).length,1);
-      assert.match(page,/TECH.*\$15 net value/);assert.match(page,/2 eligible assets/);
+      assert.match(page,/TECH.*Forecast risk excludes \$15 in net positions/);assert.match(page,/2 eligible assets/);
     }
     const priceOnly=renderToStaticMarkup(React.createElement(DataNotice,{...noticeProps,riskTickers:undefined}));
-    assert.equal((priceOnly.match(/Partial coverage/g)||[]).length,1);assert.match(priceOnly,/TECH: price history unavailable/);
+    assert.equal((priceOnly.match(/Partial coverage/g)||[]).length,1);
+    assert.match(priceOnly,/button type="button" class="coverage-trigger" aria-label="Partial coverage/);
+    assert.match(priceOnly,/aria-expanded="false"/);
+    const target=priceOnly.match(/aria-controls="([^"]+)"/)[1];
+    assert.ok(priceOnly.includes(`id="${target}" class="coverage-details" hidden=""`));
+    assert.match(priceOnly,/Price history is unavailable for <b>TECH<\/b>/);
+    assert.match(priceOnly,/href="#about-data"/);
+    assert.doesNotMatch(priceOnly,/prototype-warning|role="alert"/);
+    const mixed=renderToStaticMarkup(React.createElement(DataNotice,{...noticeProps,riskTickers:undefined,missingPrices:['TECH','TECH','BBB','OLD','CASH']}));
+    assert.match(mixed,/Price history is unavailable for <b>TECH, BBB<\/b>/);
+    assert.doesNotMatch(mixed,/TECH, TECH|OLD|CASH/);
+    assert.equal(renderToStaticMarkup(React.createElement(DataNotice,{...noticeProps,riskTickers:undefined,missingPrices:['OLD','CASH']})),'');
     const extraModelGap=renderToStaticMarkup(React.createElement(DataNotice,{...noticeProps,riskTickers:['AAA']}));
-    assert.equal((extraModelGap.match(/Partial coverage/g)||[]).length,1);assert.match(extraModelGap,/BBB, TECH.*\$55 net value/);
+    assert.equal((extraModelGap.match(/Partial coverage/g)||[]).length,1);
+    assert.equal((extraModelGap.match(/TECH/g)||[]).length,1);
+    assert.match(extraModelGap,/Price history is unavailable for .*TECH.*BBB.*outside the risk model.*\$55 in net positions/);
     assert.equal(renderToStaticMarkup(React.createElement(DataNotice,{...noticeProps,missingPrices:[],riskTickers:[...tickers,'TECH']})),'');
     const failed=renderToStaticMarkup(React.createElement(DataNotice,{...noticeProps,error:'Prices could not load'}));
     assert.match(failed,/role="alert".*Connection issue/);assert.match(failed,/>Retry</);assert.doesNotMatch(failed,/Partial coverage/);
@@ -118,7 +131,7 @@ test('optimizer and comparison render covered stocks, an explicit warning and us
     const combined=renderToStaticMarkup(React.createElement(React.Fragment,null,
       React.createElement(DataNotice,noticeProps),
       React.createElement(components['portfolio-comparison'],{showCoverageNotice:false,comparisonView:'Allocation & forecast',setComparisonView:noop,portfolioName:'Original',holdings,savedHoldings:holdings,payload,forecast,reference,onSelectTicker:noop,renderPerformance:noop})));
-    assert.equal((combined.match(/Partial coverage/g)||[]).length,1);assert.match(combined,/TECH.*\$15 net value/);
+    assert.equal((combined.match(/Partial coverage/g)||[]).length,1);assert.match(combined,/TECH.*\$15 in net positions/);
 
   }finally{await rm(directory,{recursive:true,force:true});}
 });

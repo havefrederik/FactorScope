@@ -173,7 +173,9 @@ test("Historical correlations show actual coverage and retain pairs without prio
   const source=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8");
   const section=source.slice(source.indexOf("function RollingCorrelationChart"),source.indexOf("const eventPresets"));
   assert.match(section,/Selected period matrix/);
-  assert.doesNotMatch(section,/event|equal-length/i);
+  assert.doesNotMatch(section,/event|equal-length|correlation-metrics|PRIOR AVERAGE|Selected minus prior period/i);
+  assert.match(section,/className="correlation-workspace">\s*<article className="panel correlation-pairwise-panel">[\s\S]*<PairwiseCorrelationExplorer[\s\S]*correlation-average-panel/);
+  assert.match(source,/className="portfolio-coverage-slot" ref=\{setCoverageTarget\}\/\>\s*<button ref=\{editorToggle\}/);
 });
 
 test("A later market file cannot move a portfolio date past its holdings",async()=>{

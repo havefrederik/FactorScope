@@ -18,7 +18,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import StatisticalModel from "./statistical-model";
 import AboutMethodology from "./about-methodology";
 import {useAnalysisNavigation} from "./use-analysis-navigation";
-import type {Analysis,View,RiskTab} from "../lib/analysis-navigation";
+import type {Analysis,View,RiskTab,OverviewSelection} from "../lib/analysis-navigation";
 import PortfolioDataNotice, {CoverageTarget} from "./portfolio-data-notice";
 import { parseForecastBook, parseHoldingsBundle, parsePrices, withUploadedPrices, type ForecastBook, type UploadedPrices, type CsvKind } from "@/lib/portfolio-imports";
 import { priceUniverse, normalizeYahooSymbol } from "@/lib/market-data-request";
@@ -686,6 +686,7 @@ export default function Home() {
   const [strategyMaxPosition,setStrategyMaxPosition]=useState(.05);
   const [appliedStrategyConfig,setAppliedStrategyConfig]=useState<StrategySettings>({frequency:"Monthly",targetVolatility:.15,targetBeta:.90,maxPosition:.05});
   const [executionCostBps,setExecutionCostBps]=useState(5);
+  const [overviewSelection,setOverviewSelection]=useState<OverviewSelection>({});
   const [exampleFirstMonth,setExampleFirstMonth]=useState("");
   const [aiMetadata,setAiMetadata]=useState<StatisticalMetadata|null>(null);
   const [aiCoverageError,setAiCoverageError]=useState("");
@@ -886,7 +887,7 @@ export default function Home() {
     setPortfolioError(null);
     closeEditor();
   }
-  function loadDemo(key:DemoKey){rememberWorkingCopy();setExampleFirstMonth("");setAnalysisEnd("");setAnalysisStart("");const next=key==="diversification"?diversificationSeed:key==="ai"?aiPortfolioSeed:key==="published-market-neutral"?publishedMarketNeutralSeed:key==="published-dow"?publishedDowSeed:key==="example"?exampleSeed:equitySeed;setDemoKey(key);setHoldings(next.map(item=>({...item})));setBaselineHoldings(next.map(item=>({...item})));setPortfolioSource("demo");setPortfolioName(key==="diversification"?diversificationName:key==="ai"?"AI Theme Portfolio":key==="published-market-neutral"?"AQR Equity Market Neutral":key==="published-dow"?"Published Dow Strategy":key==="example"?"US Equity · hindsight":"US Equity Portfolio");setPortfolioError(null);setWorkspaceTicker(null);setDrilldownTicker(null);setEditing(false)}
+  function loadDemo(key:DemoKey){rememberWorkingCopy();setOverviewSelection({});setExampleFirstMonth("");setAnalysisEnd("");setAnalysisStart("");const next=key==="diversification"?diversificationSeed:key==="ai"?aiPortfolioSeed:key==="published-market-neutral"?publishedMarketNeutralSeed:key==="published-dow"?publishedDowSeed:key==="example"?exampleSeed:equitySeed;setDemoKey(key);setHoldings(next.map(item=>({...item})));setBaselineHoldings(next.map(item=>({...item})));setPortfolioSource("demo");setPortfolioName(key==="diversification"?diversificationName:key==="ai"?"AI Theme Portfolio":key==="published-market-neutral"?"AQR Equity Market Neutral":key==="published-dow"?"Published Dow Strategy":key==="example"?"US Equity · hindsight":"US Equity Portfolio");setPortfolioError(null);setWorkspaceTicker(null);setDrilldownTicker(null);setEditing(false)}
   useEffect(()=>{const key=new URLSearchParams(window.location.search).get("portfolio");if(key==="ai"||key==="example")loadDemo(key);setRouteReady(true);},[]);
   function resetDemo(){navigation.updatePanel(undefined);loadDemo(demoKey)}
   async function upload(file: File, kind: CsvKind) {
@@ -963,8 +964,15 @@ export default function Home() {
     if(tab==="Statistical Model"){setRiskTab(tab);setView("Risk Analysis");}
     else setView(tab==="Historical replay"?"Historical replay":"Strategy Analysis");
   }
-  const activeAnalysis=useMemo<Analysis>(()=>({view,risk:view==="Risk Analysis"?riskTab:undefined,mode:view==="Strategy Analysis"?strategyMode:undefined}),[view,riskTab,strategyMode]);
+  const activeAnalysis=useMemo<Analysis>(()=>({
+    view,risk:view==="Risk Analysis"?riskTab:undefined,mode:view==="Strategy Analysis"?strategyMode:undefined,
+    ...((isResearch||isAI||isExample)&&view==="Overview"?overviewSelection:{})
+  }),[view,riskTab,strategyMode,isResearch,isAI,isExample,overviewSelection]);
   function openAnalysis(page:Analysis,anchor?:string){
+    if(page.view==="Overview"){
+      const {chart,trough,session,breakdown}=page;
+      setOverviewSelection({chart,trough,session,breakdown});
+    }
     if(page.risk)setRiskTab(page.risk);
     if(page.mode)setStrategyMode(page.mode);
     if(page.view==="Performance")setPerformanceTab("Event Analysis");
@@ -976,7 +984,7 @@ export default function Home() {
   const navigation=useAnalysisNavigation({
     active:activeAnalysis,section:primarySection,ready:routeReady,demo:publicDemo,
     scope:publicDemo??JSON.stringify([portfolioSource,activeSaved?.id,customHoldings]),
-    context:{start:strategyMode==="target"&&view==="Strategy Analysis"?analysisStart:requestedStart,
+    context:{...overviewSelection,start:strategyMode==="target"&&view==="Strategy Analysis"?analysisStart:requestedStart,
       end:analysisEnd,month:exampleFirstMonth,ticker:workspaceTicker,benchmark},
     open:openAnalysis,
     restore:(route,changeTo)=>{
@@ -989,7 +997,7 @@ export default function Home() {
     }
   });
   const prior=navigation.previous;
-  const returnLabel=prior?.mode?"Risk Targeting":prior?.risk??(prior?.view==="Performance"?"Events":prior?.view);
+  const returnLabel=prior?.chart??(prior?.mode?"Risk Targeting":prior?.risk??(prior?.view==="Performance"?"Events":prior?.view));
   const currentProposal=optimizerProposal?.signature===bookKey?optimizerProposal:undefined;
   const noticeForecast=view==="Optimizer"?optimizerBaseForecast:comparisonActive?(currentProposal?.snapshot.forecast??covarianceForecast):matrixView||positionView||view==="Security Analysis"||view==="Strategy Analysis"?covarianceForecast:null;
   const securityForecast=noticeForecast??covarianceForecast;
@@ -999,7 +1007,7 @@ export default function Home() {
   const modelDate=isStatisticalView?statisticalDate:noticeForecast?.asOf??covarianceForecast?.asOf??alignedDate;
   const displayedViewCopy:[string,string]=isStatisticalView?["Statistical factor exposure","Understand your portfolio’s statistical factor relationships and sources of risk."]:isCovarianceView?["Risk & correlation forecast","Inspect forecast volatility and correlations."]:viewCopy[view];
 
-  const exampleWorkspace=loading||isResearch&&!account&&!dataError||isAI&&!aiMetadata&&!aiCoverageError?<DataLoading/>:marketData&&overviewData&&overviewSnapshot?<ExamplePortfolio stockNames={overviewStockNames} riskSummary={overviewRiskSummary} key={demoKey} portfolioName={portfolioName} fixedCosts={isResearch} isAI={isAI} sectors={isResearch?Object.fromEntries(diversificationSeed.map(h=>[h.ticker,h.sector])):isAI?Object.fromEntries(aiPortfolioSeed.map(h=>[h.ticker,h.sector])):exampleSectors} payload={marketData} example={overviewData} firstMonth={exampleMonth} setFirstMonth={month=>{setExampleFirstMonth(month);setAnalysisStart(`${month}-01`);setAnalysisEnd(availableEndDate)}} cost={executionCostBps} setCost={setExecutionCostBps} selectedDate={overviewSnapshot.date} setSelectedDate={setAnalysisEnd} onSelectTicker={setDrilldownTicker} renderDecomposition={d=><DecompositionChart decomposition={d}/>}/>:<section className="data-state"><div><strong>{dataError||aiCoverageError?"Portfolio data unavailable":isAI?"No shared price history in this range":"No complete months in this range"}</strong><p>{(dataError||aiCoverageError||aiResult.error)||"Choose the default period to restore portfolio history."}</p><button onClick={()=>{setExampleFirstMonth("");setAnalysisEnd(availableEndDate);if(aiCoverageError)setAiCoverageRetry(n=>n+1);if(dataError)void loadMarketData();}}>Restore portfolio</button></div></section>;
+  const exampleWorkspace=loading||isResearch&&!account&&!dataError||isAI&&!aiMetadata&&!aiCoverageError?<DataLoading/>:marketData&&overviewData&&overviewSnapshot?<ExamplePortfolio selection={overviewSelection} onSelection={setOverviewSelection} stockNames={overviewStockNames} riskSummary={overviewRiskSummary} key={demoKey} portfolioName={portfolioName} fixedCosts={isResearch} isAI={isAI} sectors={isResearch?Object.fromEntries(diversificationSeed.map(h=>[h.ticker,h.sector])):isAI?Object.fromEntries(aiPortfolioSeed.map(h=>[h.ticker,h.sector])):exampleSectors} payload={marketData} example={overviewData} firstMonth={exampleMonth} setFirstMonth={month=>{setOverviewSelection({chart:overviewSelection.chart});setExampleFirstMonth(month);setAnalysisStart(`${month}-01`);setAnalysisEnd(availableEndDate)}} cost={executionCostBps} setCost={setExecutionCostBps} selectedDate={overviewSnapshot.date} setSelectedDate={setAnalysisEnd} onSelectTicker={setDrilldownTicker} renderDecomposition={d=><DecompositionChart decomposition={d}/>}/>:<section className="data-state"><div><strong>{dataError||aiCoverageError?"Portfolio data unavailable":isAI?"No shared price history in this range":"No complete months in this range"}</strong><p>{(dataError||aiCoverageError||aiResult.error)||"Choose the default period to restore portfolio history."}</p><button onClick={()=>{setExampleFirstMonth("");setAnalysisEnd(availableEndDate);if(aiCoverageError)setAiCoverageRetry(n=>n+1);if(dataError)void loadMarketData();}}>Restore portfolio</button></div></section>;
 
   return (
     <main className="app-shell" data-section={primarySection} onKeyDown={navigateTabs}>

@@ -1,7 +1,8 @@
 import { historicalSharpe } from "./historical-sharpe.ts";
 import type { MarketPayload, PortfolioAnalytics } from "./analytics.ts";
 
-export type ExampleDay = { date: string; nav: number; values: number[]; returnValues?: number[]; noRebalance?: boolean; cash: number; rebalance: number };
+// openingValues overrides the prior close only for trades made before the return interval.
+export type ExampleDay = { date: string; nav: number; values: number[]; openingValues?: number[]; returnValues?: number[]; noRebalance?: boolean; cash: number; rebalance: number };
 export type ExampleRebalance = { date: string; month: string; targets: number[]; scores: (number | null)[]; eligible: number; cost: number; traded: number };
 const mean = (x: number[]) => x.reduce((a,b)=>a+b,0)/x.length;
 const variance = (x: number[]) => { const m=mean(x);return x.reduce((s,v)=>s+(v-m)**2,0)/Math.max(1,x.length-1); };
@@ -44,8 +45,9 @@ export function buildExamplePortfolio(payload: MarketPayload, universe: string[]
     totalCosts+=cost;values=targets.map(w=>w*after);cash=after-values.reduce((a,b)=>a+b,0);
     rebalances.push({date:benchmark[first].date,month,targets,scores,eligible:ranked.length,cost,traded});
     indexes.forEach((index,k)=>{
+      const openingValues=k===0?values:undefined;
       values=values.map((value,j)=>value===0?0:value*(prices[j][k+1]!/prices[j][k]!));
-      days.push({date:benchmark[index].date,nav:cash+values.reduce((a,b)=>a+b,0),values:[...values],cash,rebalance:rebalances.length-1});
+      days.push({date:benchmark[index].date,openingValues,nav:cash+values.reduce((a,b)=>a+b,0),values:[...values],cash,rebalance:rebalances.length-1});
     });
   }
   if(days.length<2)return null;

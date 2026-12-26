@@ -6,13 +6,18 @@ import { buildPortfolioGroups, type PortfolioGrouping } from "@/lib/portfolio-gr
 import SectorHoldingsDetail from "./sector-holdings-detail";
 import GroupReturnsChart, { groupStyle } from "./group-returns-chart";
 import PortfolioHoldings from "./portfolio-holdings";
+import DrawdownAttribution from "./drawdown-attribution";
+import type {OverviewSelection} from "../lib/analysis-navigation";
 
 const money=(n:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(n);
 const pct=(n:number)=>`${(100*n).toFixed(2)}%`;
-export default function ExamplePortfolio({riskSummary,payload,example,sectors,stockNames,firstMonth,setFirstMonth,cost,setCost,selectedDate,setSelectedDate,onSelectTicker,renderDecomposition,portfolioName="US Equity Portfolio",isAI=false,fixedCosts=false}:{riskSummary?:ReactNode;portfolioName?:string;isAI?:boolean;fixedCosts?:boolean;payload:MarketPayload;example:ExamplePortfolioResult;sectors:Record<string,string>;stockNames:Record<string,string>;firstMonth:string;setFirstMonth:(value:string)=>void;cost:number;setCost:(value:number)=>void;selectedDate:string;setSelectedDate:(value:string)=>void;onSelectTicker:(ticker:string)=>void;renderDecomposition:(decomposition:SecurityDecomposition)=>ReactNode}){
+export default function ExamplePortfolio({selection={},onSelection,riskSummary,payload,example,sectors,stockNames,firstMonth,setFirstMonth,cost,setCost,selectedDate,setSelectedDate,onSelectTicker,renderDecomposition,portfolioName="US Equity Portfolio",isAI=false,fixedCosts=false}:{selection?:OverviewSelection;onSelection:(state:OverviewSelection)=>void;riskSummary?:ReactNode;portfolioName?:string;isAI?:boolean;fixedCosts?:boolean;payload:MarketPayload;example:ExamplePortfolioResult;sectors:Record<string,string>;stockNames:Record<string,string>;firstMonth:string;setFirstMonth:(value:string)=>void;cost:number;setCost:(value:number)=>void;selectedDate:string;setSelectedDate:(value:string)=>void;onSelectTicker:(ticker:string)=>void;renderDecomposition:(decomposition:SecurityDecomposition)=>ReactNode}){
   const end=example.analytics.endDate;
   const decomposition=useMemo(()=>example?buildPortfolioDecomposition(payload,example.analytics):null,[payload,example]);
-  const [chartView,setChartView]=useState<"Attribution"|"Returns by group">("Attribution");
+  const chartView=selection.chart??"Attribution";
+  function setChartView(tab:typeof chartView){
+    onSelection(tab==="Attribution"?{}:{chart:tab});
+  }
   const [grouping,setGrouping]=useState<PortfolioGrouping>("Stocks");
   const grouped=useMemo(()=>buildPortfolioGroups(payload,example,sectors,grouping),[payload,example,sectors,grouping]);
   const [selectedGroup,setSelectedGroup]=useState<string|null>(null);
@@ -29,12 +34,14 @@ export default function ExamplePortfolio({riskSummary,payload,example,sectors,st
         <section className="panel example-chart overview-main-chart">
           <div className="portfolio-chart-header">
             <div className="portfolio-chart-tabs" role="tablist" aria-label="Portfolio charts">
-            {(["Attribution","Returns by group"] as const).map(tab=><button key={tab} role="tab" aria-selected={chartView===tab} tabIndex={chartView===tab?0:-1} className={chartView===tab?"active":""} onClick={()=>{setChartView(tab);if(tab==="Returns by group"&&chartView!=="Returns by group"){setGrouping("Sectors");setSelectedGroup(null);}}}>{tab}</button>)}
+            {(["Attribution","Returns by group","Drawdowns"] as const).map(tab=><button key={tab} id={tab==="Drawdowns"?"overview-drawdowns":undefined} role="tab" aria-selected={chartView===tab} tabIndex={chartView===tab?0:-1} className={chartView===tab?"active":""} onClick={()=>{setChartView(tab);if(tab==="Returns by group"&&chartView!=="Returns by group"){setGrouping("Sectors");setSelectedGroup(null);}}}>{tab}</button>)}
             </div>
             <details className="example-settings chart-period"><summary aria-label="Choose portfolio period">Period <span>{example.analytics.startDate} — {example.analytics.endDate}</span></summary><div className="example-settings-body"><div className="example-controls"><label>First month<input aria-label="Portfolio first month" type="month" value={firstMonth} max={end.slice(0,7)} onChange={e=>e.target.value&&setFirstMonth(e.target.value)}/></label></div></div></details>
           </div>
           <div className={chartView==="Attribution"?"portfolio-chart-content overview-decomposition":"portfolio-chart-content"} role="tabpanel" aria-label={chartView}>
             {chartView==="Attribution"&&(decomposition?renderDecomposition(decomposition):<p className="archive-table-note">Factor history is incomplete for this period. Choose a more recent starting month.</p>)}
+            {chartView==="Drawdowns"&&<DrawdownAttribution payload={payload} history={example} sectors={sectors}
+              selection={selection} onSelection={onSelection}/>}
             {chartView==="Returns by group" && <>
               <div className="group-chart-controls">
                 <div className="holdings-grouping" role="group" aria-label="Group chart and holdings">
@@ -63,7 +70,13 @@ export default function ExamplePortfolio({riskSummary,payload,example,sectors,st
             <article title={isAI?"Cumulative portfolio return; costs excluded":"Cumulative portfolio return after estimated execution costs"}><span>Total return</span><strong>{pct(example.analytics.totalReturn)}</strong></article>
             <article title="Compound annual growth rate over the displayed period"><span>Annualized return</span><strong>{example.annualReturn===null?"—":pct(example.annualReturn)}</strong></article>
             <article><span>Historical Sharpe</span><strong>{example.sharpe?.toFixed(2)??"—"}</strong></article>
-            <article><span>Max drawdown</span><strong>{pct(example.analytics.maxDrawdown)}</strong></article>
+            <article><button type="button" className="dd-open" aria-label={"Explore max drawdown "+pct(example.analytics.maxDrawdown)}
+              onClick={()=>{
+                setChartView("Drawdowns");
+                const tab=document.getElementById("overview-drawdowns");
+                tab?.focus({preventScroll:true});
+                tab?.scrollIntoView({block:"nearest"});
+              }}><span>Max drawdown</span><strong>{pct(example.analytics.maxDrawdown)}</strong></button></article>
           </div>
         </section>
         {riskSummary}

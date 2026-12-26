@@ -3,7 +3,7 @@
 import type {ReactNode} from "react";
 
 export type MethodSection =
-  | "risk-summary" | "security" | "models" | "risk-inputs" | "forecast-quality"
+  | "risk-summary" | "drawdowns" | "security" | "models" | "risk-inputs" | "forecast-quality"
   | "statistical" | "strategy" | "risk-targeting" | "tests" | "optimizer"
   | "csv" | "proposal" | "benchmark" | "hedges" | "scenarios" | "data";
 

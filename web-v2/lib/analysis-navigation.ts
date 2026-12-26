@@ -3,9 +3,12 @@ import {benchmarkChoices,type BenchmarkId} from './tracking-benchmark.ts';
 
 export type RiskTab = 'Statistical Model'|'Factors'|'Positions'|'Correlations'|'Risk & Correlation Forecast';
 export type View = 'Historical replay'|'Benchmarks'|'Hedge Support'|'Overview'|'What-if analysis'|'Test results'|'Optimizer'|'Strategy Analysis'|'Risk Analysis'|'Security Analysis'|'Performance'|'Scenario Lab'|'Methodology';
-export type Analysis = {view:View; risk?:RiskTab; mode?:'budget'|'target'};
+export type DrawdownView='Factors'|'Stocks'|'Sectors'|'Days';
+export type OverviewSelection={chart?:'Drawdowns'|'Returns by group';trough?:string;session?:string;breakdown?:DrawdownView};
+export type Analysis = OverviewSelection & {view:View; risk?:RiskTab; mode?:'budget'|'target'};
 const routes:Record<string,Analysis>={
-  overview:{view:'Overview'}, positions:{view:'Risk Analysis',risk:'Positions'},
+  overview:{view:'Overview'}, drawdowns:{view:'Overview',chart:'Drawdowns'},
+  groups:{view:'Overview',chart:'Returns by group'}, positions:{view:'Risk Analysis',risk:'Positions'},
   risk:{view:'Risk Analysis',risk:'Risk & Correlation Forecast'},
   exposures:{view:'Risk Analysis',risk:'Factors'}, correlations:{view:'Risk Analysis',risk:'Correlations'},
   benchmarks:{view:'Benchmarks'}, security:{view:'Security Analysis'}, events:{view:'Performance'},
@@ -16,10 +19,10 @@ const routes:Record<string,Analysis>={
   about:{view:'Methodology'},
 };
 
-export function analysisId({view,risk,mode}:Analysis) {
+export function analysisId({view,risk,mode,chart}:Analysis) {
   return Object.keys(routes).find(key=>{
     const r=routes[key];
-    return r.view===view && (!r.risk||r.risk===risk) && (!r.mode||r.mode===mode);
+    return r.view===view && r.chart===chart && (!r.risk||r.risk===risk) && (!r.mode||r.mode===mode);
   })??'overview';
 }
 
@@ -78,8 +81,14 @@ function isoDate(value:string|null){
 export function readAnalysis(hash:string){
   const [id,query]=hash.replace(/^#/,'').split('?',2);
   const anchor=/^about-[a-z0-9-]+$/.test(id)?id:'';
-  const page=anchor?routes.about:Object.hasOwn(routes,id)?routes[id]:routes.overview;
+  const page={...(anchor?routes.about:Object.hasOwn(routes,id)?routes[id]:routes.overview)};
   const params=new URLSearchParams(query);
+  if(id==='drawdowns'){
+    page.trough=isoDate(params.get('trough'))||undefined;
+    page.session=isoDate(params.get('session'))||undefined;
+    const mode=params.get('breakdown');
+    if(mode==='Stocks'||mode==='Sectors'||mode==='Days')page.breakdown=mode;
+  }
   const start=isoDate(params.get('from')),end=isoDate(params.get('to'));
   const ticker=params.get('stock')??'';
   return {page,anchor,start:end&&start>end?'':start,end,month:isoDate(params.get('month')+'-01').slice(0,7),
@@ -88,7 +97,7 @@ export function readAnalysis(hash:string){
     applied:page.mode==='target'?parseSettings(params):undefined,tab:tabName(params.get('chart'))};
 }
 
-export type PublicContext={start:string;end:string;month:string;benchmark:BenchmarkId;ticker:string|null;panel?:TargetPanel};
+export type PublicContext=OverviewSelection & {start:string;end:string;month:string;benchmark:BenchmarkId;ticker:string|null;panel?:TargetPanel};
 export function analysisHash(id:string,context?:PublicContext){
   const params=new URLSearchParams();
   if(context && id!=='about' && !id.startsWith('about-')){
@@ -96,6 +105,11 @@ export function analysisHash(id:string,context?:PublicContext){
     if(start)params.set('from',start);
     if(end)params.set('to',end);
     if(month)params.set('month',month);
+    if(id==='drawdowns'){
+      if(context.trough)params.set('trough',context.trough);
+      if(context.session)params.set('session',context.session);
+      if(context.breakdown&&context.breakdown!=='Factors')params.set('breakdown',context.breakdown);
+    }
     if(id==='security'&&ticker)params.set('stock',ticker);
     if(id==='benchmarks')params.set('benchmark',benchmark);
     if(id==='risk-targeting'&&panel){

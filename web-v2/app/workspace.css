@@ -713,6 +713,17 @@
 .vt-field > span:focus-within {border-color:var(--focus)}
 .vt-field input {width:112px; padding:0; outline:none; color:var(--text); background:transparent; text-align:right; appearance:textfield}
 .vt-field input::-webkit-inner-spin-button {appearance:none}
+.vt-field select {
+  max-width:100%; min-height:34px; padding:0 10px; font:inherit; border:1px solid var(--stroke);
+  background:var(--control); color:var(--text); border-radius:4px;
+}
+.vt .panel-title .vt-link {margin:0 auto 0 6px; color:var(--secondary)}
+.vt .panel-title .vt-link:hover {color:var(--text)}
+.guide-nav .guide-back {
+  grid-column:1 / -1; display:block; padding:8px 10px; text-align:left; color:var(--text); font-weight:550;
+  background:var(--control); border:1px solid var(--stroke); border-radius:4px; cursor:pointer;
+}
+.guide-nav .guide-back:hover, .vt-field select:focus-visible {border-color:var(--focus)}
 .vt summary, .vt-link {cursor:pointer; color:var(--secondary); font-weight:500}
 .vt summary {padding:12px var(--pad)}
 .vt summary:hover, .vt .panel-title > a:hover, .vt-link:hover {color:white}

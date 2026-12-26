@@ -8,7 +8,21 @@ export type TargetSettings = {
   maxPosition?: number;
   maxBeta?: number;
   maxVolatility?: number;
+  cashRate?: 'Zero' | 'French RF';
+  costBps?: number;
+  delay?: number;
+  comparison?: 'Initial' | 'Average';
 };
+
+export const replayDefaults = {cashRate:'Zero',costBps:10,delay:0,comparison:'Initial'} as const;
+export const executionLags = [0,1,2,5];
+
+export function validReplaySettings(settings: TargetSettings) {
+  const {costBps,delay,cashRate,comparison} = {...replayDefaults,...settings};
+  return Number.isFinite(costBps) && costBps>=0 && costBps<10000 &&
+    executionLags.includes(delay) && (cashRate==='Zero'||cashRate==='French RF') &&
+    (comparison==='Initial'||comparison==='Average');
+}
 
 export type RiskMix = {
   tickers: string[];

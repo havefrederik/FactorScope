@@ -17,6 +17,8 @@ import ScenarioWorkspace from "./scenario-workspace";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import StatisticalModel from "./statistical-model";
 import AboutMethodology from "./about-methodology";
+import {useAnalysisNavigation} from "./use-analysis-navigation";
+import type {Analysis,View,RiskTab} from "../lib/analysis-navigation";
 import PortfolioDataNotice, {CoverageTarget} from "./portfolio-data-notice";
 import { parseForecastBook, parseHoldingsBundle, parsePrices, withUploadedPrices, type ForecastBook, type UploadedPrices, type CsvKind } from "@/lib/portfolio-imports";
 import { priceUniverse, normalizeYahooSymbol } from "@/lib/market-data-request";
@@ -52,7 +54,6 @@ import { publishedMarketNeutralFund } from "@/lib/published-fund";
 import { averagePairwiseCorrelation, buildAnalytics, buildFactorModel, buildPortfolioDecomposition, buildRiskTargetSnapshot, buildRiskTargetStrategy, buildSecurityDrilldown,  pairwiseCorrelationAnalysis, rollingAveragePairwiseCorrelation, rollingPairwiseCorrelation, type CovarianceForecastAnalytics, type FactorAnalytics, type FactorModelAnalytics, type MarketPayload, type PairwiseCorrelationDetail, type PortfolioAnalytics, type RiskTargetSnapshot, type RollingCorrelationPoint, type SecurityDrilldownAnalytics, type StrategyBacktestAnalytics, type StrategyRebalanceFrequency } from "@/lib/analytics";
 
 type Holding = { ticker: string; name: string; sector: string; value: number; beta: number; vol: number; risk: number };
-type View = "Historical replay" | "Benchmarks" | "Hedge Support" | "Overview" | "What-if analysis" | "Test results" | "Optimizer" | "Strategy Analysis" | "Risk Analysis" | "Security Analysis" | "Performance" | "Scenario Lab" | "Methodology";
 type DemoKey = "diversification" | "ai" | "equity" | "published-market-neutral" | "published-dow" | "example";
 
 const equitySeed: Holding[] = [
@@ -519,7 +520,6 @@ function EventControls({presetId,selectPreset,startDate,endDate,setStartDate,set
 function setPresetIdSafe(selectPreset:(id:string)=>void){selectPreset("custom")}
 
 
-type RiskTab = "Statistical Model"|"Factors"|"Positions"|"Correlations"|"Risk & Correlation Forecast";
 
 function RiskWorkspace({ tab, model, total, holdings, analytics, payload, forecast, onSelectTicker }: { tab:RiskTab; model:FactorModelAnalytics|null; total:number; holdings:Holding[]; analytics:PortfolioAnalytics; payload:MarketPayload; forecast:CovarianceForecastAnalytics|null; onSelectTicker:(ticker:string)=>void }) {return <>{tab==="Factors"&&model&&<FactorRisk model={model} total={total}/>} {tab==="Correlations"&&<CorrelationAnalysis payload={payload} holdings={holdings} startDate={analytics.startDate} endDate={analytics.endDate}/>} {tab==="Risk & Correlation Forecast"&&<CovarianceForecastView forecast={forecast} payload={payload} holdings={holdings}/>}</>}
 
@@ -554,9 +554,6 @@ export default function Home() {
   const [workspaceTicker, setWorkspaceTicker] = useState<string | null>(null);
   const [drilldownTicker, setDrilldownTicker] = useState<string | null>(null);
   const setView = useCallback((next: View) => {
-    if (next !== "Methodology" && window.location.hash.startsWith("#about-")) {
-      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-    }
     if(next==="Optimizer")setKeepSetup(true);
     setDrilldownTicker(null);
     setCurrentView(next);
@@ -566,20 +563,6 @@ export default function Home() {
   }, [view]);
   const [optimizerRiskEstimator,setOptimizerRiskEstimator]=useState<RiskEstimator>(defaultRiskEstimator);
   const [guideTarget, setGuideTarget] = useState<{id:string} | null>(null);
-  useEffect(() => {
-    const open = (event: Event) => {
-      const id = (event as CustomEvent<{section?:string}>).detail?.section ?? "about-models";
-      setView("Methodology");
-      setGuideTarget({id});
-    };
-    window.addEventListener("factorscope-open-about", open);
-    const hash = window.location.hash;
-    if (hash.startsWith("#about-")) {
-      setView("Methodology");
-      setGuideTarget({id:hash.slice(1)});
-    }
-    return () => window.removeEventListener("factorscope-open-about", open);
-  }, [setView]);
   const [csvUploadOpen, setCsvUploadOpen] = useState(false);
   const [csvKind,setCsvKind] = useState<CsvKind>("holdings");
   const [forecastBook,setForecastBook] = useState<ForecastBook|null>(null);
@@ -903,9 +886,9 @@ export default function Home() {
     setPortfolioError(null);
     closeEditor();
   }
-  function loadDemo(key:DemoKey){rememberWorkingCopy();const url=new URL(window.location.href);url.searchParams.set("portfolio",key);window.history.replaceState(null,"",url);setExampleFirstMonth("");setAnalysisEnd("");setAnalysisStart("");const next=key==="diversification"?diversificationSeed:key==="ai"?aiPortfolioSeed:key==="published-market-neutral"?publishedMarketNeutralSeed:key==="published-dow"?publishedDowSeed:key==="example"?exampleSeed:equitySeed;setDemoKey(key);setHoldings(next.map(item=>({...item})));setBaselineHoldings(next.map(item=>({...item})));setPortfolioSource("demo");setPortfolioName(key==="diversification"?diversificationName:key==="ai"?"AI Theme Portfolio":key==="published-market-neutral"?"AQR Equity Market Neutral":key==="published-dow"?"Published Dow Strategy":key==="example"?"US Equity · hindsight":"US Equity Portfolio");setPortfolioError(null);setWorkspaceTicker(null);setDrilldownTicker(null);setEditing(false)}
+  function loadDemo(key:DemoKey){rememberWorkingCopy();setExampleFirstMonth("");setAnalysisEnd("");setAnalysisStart("");const next=key==="diversification"?diversificationSeed:key==="ai"?aiPortfolioSeed:key==="published-market-neutral"?publishedMarketNeutralSeed:key==="published-dow"?publishedDowSeed:key==="example"?exampleSeed:equitySeed;setDemoKey(key);setHoldings(next.map(item=>({...item})));setBaselineHoldings(next.map(item=>({...item})));setPortfolioSource("demo");setPortfolioName(key==="diversification"?diversificationName:key==="ai"?"AI Theme Portfolio":key==="published-market-neutral"?"AQR Equity Market Neutral":key==="published-dow"?"Published Dow Strategy":key==="example"?"US Equity · hindsight":"US Equity Portfolio");setPortfolioError(null);setWorkspaceTicker(null);setDrilldownTicker(null);setEditing(false)}
   useEffect(()=>{const key=new URLSearchParams(window.location.search).get("portfolio");if(key==="ai"||key==="example")loadDemo(key);setRouteReady(true);},[]);
-  function resetDemo(){loadDemo(demoKey)}
+  function resetDemo(){navigation.updatePanel(undefined);loadDemo(demoKey)}
   async function upload(file: File, kind: CsvKind) {
     if (file.size > 25_000_000) throw Error("Use a CSV under 25 MB.");
     const text = await file.text();
@@ -980,6 +963,33 @@ export default function Home() {
     if(tab==="Statistical Model"){setRiskTab(tab);setView("Risk Analysis");}
     else setView(tab==="Historical replay"?"Historical replay":"Strategy Analysis");
   }
+  const activeAnalysis=useMemo<Analysis>(()=>({view,risk:view==="Risk Analysis"?riskTab:undefined,mode:view==="Strategy Analysis"?strategyMode:undefined}),[view,riskTab,strategyMode]);
+  function openAnalysis(page:Analysis,anchor?:string){
+    if(page.risk)setRiskTab(page.risk);
+    if(page.mode)setStrategyMode(page.mode);
+    if(page.view==="Performance")setPerformanceTab("Event Analysis");
+    if(page.view==="Methodology")setGuideTarget({id:anchor||"about-start"});
+    setView(page.view);
+  }
+  const publicDemo=portfolioSource==="demo"&&!uploadedPrices&&!forecastBook&&
+    (demoKey==="diversification"||demoKey==="ai"||demoKey==="example")?demoKey:null;
+  const navigation=useAnalysisNavigation({
+    active:activeAnalysis,section:primarySection,ready:routeReady,demo:publicDemo,
+    scope:publicDemo??JSON.stringify([portfolioSource,activeSaved?.id,customHoldings]),
+    context:{start:strategyMode==="target"&&view==="Strategy Analysis"?analysisStart:requestedStart,
+      end:analysisEnd,month:exampleFirstMonth,ticker:workspaceTicker,benchmark},
+    open:openAnalysis,
+    restore:(route,changeTo)=>{
+      if(changeTo)loadDemo(changeTo);
+      setAnalysisStart(route.start);
+      if(route.end)setAnalysisEnd(route.end);
+      setExampleFirstMonth(route.month);
+      if(route.ticker)setWorkspaceTicker(route.ticker);
+      if(route.benchmark)setBenchmark(route.benchmark);
+    }
+  });
+  const prior=navigation.previous;
+  const returnLabel=prior?.mode?"Risk Targeting":prior?.risk??(prior?.view==="Performance"?"Events":prior?.view);
   const currentProposal=optimizerProposal?.signature===bookKey?optimizerProposal:undefined;
   const noticeForecast=view==="Optimizer"?optimizerBaseForecast:comparisonActive?(currentProposal?.snapshot.forecast??covarianceForecast):matrixView||positionView||view==="Security Analysis"||view==="Strategy Analysis"?covarianceForecast:null;
   const securityForecast=noticeForecast??covarianceForecast;
@@ -996,9 +1006,9 @@ export default function Home() {
       <header className="topbar">
         <div className="brand"><span className="brandmark">F</span><span>FactorScope</span></div>
         <nav className="primary-navigation" aria-label="Primary navigation">
-          <button onClick={()=>setView("Overview")} aria-current={primarySection==="Portfolio & Risk"?"page":undefined} className={primarySection==="Portfolio & Risk"?"active":""}>Portfolio &amp; Risk</button>
-          <button disabled={isArchivedPortfolio} onClick={()=>{setHistoryTestOpen(false);setView("Optimizer")}} aria-current={primarySection==="Portfolio Construction"?"page":undefined} className={primarySection==="Portfolio Construction"?"active":""}>Portfolio Construction</button>
-          <button disabled={isArchivedPortfolio} onClick={()=>openResearch("Statistical Model")} aria-current={primarySection==="Research"?"page":undefined} className={primarySection==="Research"?"active":""}>Research</button>
+          <button onClick={()=>{if(!navigation.resume("Portfolio & Risk"))setView("Overview")}} aria-current={primarySection==="Portfolio & Risk"?"page":undefined} className={primarySection==="Portfolio & Risk"?"active":""}>Portfolio &amp; Risk</button>
+          <button disabled={isArchivedPortfolio} onClick={()=>{if(navigation.resume("Portfolio Construction"))return;setHistoryTestOpen(false);setView("Optimizer")}} aria-current={primarySection==="Portfolio Construction"?"page":undefined} className={primarySection==="Portfolio Construction"?"active":""}>Portfolio Construction</button>
+          <button disabled={isArchivedPortfolio} onClick={()=>{if(!navigation.resume("Research"))openResearch("Statistical Model")}} aria-current={primarySection==="Research"?"page":undefined} className={primarySection==="Research"?"active":""}>Research</button>
           <button onClick={()=>{setView("Methodology");window.scrollTo(0,0)}} aria-current={primarySection==="About"?"page":undefined} className={primarySection==="About"?"active":""}>About</button>
         </nav>
         {isArchivedPortfolio?<div>Published archive · through 2026-04-27</div>:
@@ -1116,7 +1126,7 @@ export default function Home() {
             <button type="button" className={strategyMode==="budget"?"on":""} aria-pressed={strategyMode==="budget"} onClick={()=>setStrategyMode("budget")}>Risk budgeting</button>
           </div>
           <div hidden={strategyMode!=="target"}>{covarianceForecast && (!(isResearch||isAI||isExample)||overviewData) ?
-            <VolatilityTargeting key={bookKey+analysisStart} payload={marketData} history={overviewData} holdings={holdings} start={analysisStart} end={covarianceForecast.asOf}
+            <VolatilityTargeting key={bookKey+analysisStart} panel={navigation.panel} onPanel={navigation.updatePanel} copyURL={navigation.copyURL} payload={marketData} history={overviewData} holdings={holdings} start={analysisStart} end={covarianceForecast.asOf}
               forecast={covarianceForecast} select={setDrilldownTicker}
               renderPerformance={({dates,target,fixed})=><PerformanceChart portfolio={target.curve} benchmark={fixed.curve} dates={dates}
                 startDate={dates[0]} endDate={dates.at(-1)!} primaryLabel="Volatility targeting" secondaryLabel="Fixed gross" definition="Both simulations use the same positions, schedule, trading costs and limits."/>}/>
@@ -1132,7 +1142,7 @@ export default function Home() {
         {view === "Risk Analysis" && isPublishedFund && (riskTab==="Risk & Correlation Forecast"||riskTab==="Correlations") && <section className="data-state"><div><strong>Underlying holdings history is unavailable</strong><p>The published demo provides the fund’s return series. A cross-security covariance or correlation matrix requires the underlying security universe and dated positions. Use Default Portfolio or an uploaded portfolio for these tools.</p></div></section>}
         {view === "Performance" && analytics && factorModel && marketData && <PerformanceWorkspace tab={performanceTab} setTab={setPerformanceTab} total={total} analytics={analytics} model={factorModel} payload={marketData} holdings={holdings} onSelectTicker={setDrilldownTicker} onExploreCorrelations={openEventCorrelations} />}
         {view === "Scenario Lab" && marketData && <ScenarioLab forecast={covarianceForecast} mode={scenarioMode} setMode={setScenarioMode} market={marketShock} setMarket={setMarketShock} tech={techShock} setTech={setTechShock} total={total} holdings={holdings} payload={marketData} />}
-        {view === "Methodology" && <AboutMethodology/>}
+        {view === "Methodology" && <AboutMethodology back={prior&&returnLabel?{label:returnLabel,go:()=>openAnalysis(prior)}:undefined}/>}
         </>}
         {optimizerWorkspaceActive && marketData && (!(isResearch||isAI||isExample)||overviewSnapshot) && <div hidden={view!=="Optimizer"}><PortfolioOptimizer showCoverageNotice={false} useResearchLimits={isResearch} runs={testRuns} onRunsChange={updateTestRuns} onReviewRun={reviewTest} portfolioName={portfolioName} forecastBook={forecastBook} onUploadForecasts={()=>openUpload("forecasts")} historyTestOpen={historyTestOpen} onHistoryTestOpenChange={setHistoryTestOpen} history={overviewData} referenceHistory={overviewData?.analytics??analytics} key={bookKey} holdings={holdings} payload={marketData} forecast={optimizerBaseForecast??covarianceForecast} cm={cm} riskEstimator={optimizerRiskEstimator} setRiskEstimator={setOptimizerRiskEstimator} onAsOfChange={setAnalysisEnd} onSelectTicker={setDrilldownTicker}
           onExecutionChange={executionBps=>setOptimizerProposal(prev=>prev?{...prev,snapshot:{...prev.snapshot,executionBps}}:null)}

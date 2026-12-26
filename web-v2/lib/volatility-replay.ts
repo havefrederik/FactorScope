@@ -3,7 +3,7 @@ import type {ExamplePortfolioResult} from './example-portfolio.ts';
 import {validateAcademicFactors} from './academic-factors.ts';
 import {factorWindow,fitPublishedRisk} from './default-risk.ts';
 import {historicalSharpe} from './historical-sharpe.ts';
-import {riskMix,riskRate,sizePortfolio,sum,type TargetSettings} from './volatility-targeting.ts';
+import {replayDefaults,riskMix,riskRate,sizePortfolio,sum,validReplaySettings,type TargetSettings} from './volatility-targeting.ts';
 
 export type ReplayInput = {
   payload:MarketPayload;
@@ -34,7 +34,7 @@ export function targetCalendar(input:ReplayInput) {
 }
 
 type Decision = {
-  asOf:string; effective:string; nav:number; gross:number; outside:number; omitted:string[];
+  asOf:string; executed:string; effective:string; nav:number; gross:number; outside:number; omitted:string[];
   cash:number; turnover:number; cost:number; risk:number; total:number; beta:number; binding:string[];
 };
 
@@ -80,32 +80,40 @@ export function createVolatilityReplay(input: ReplayInput) {
   }
 
   return function compare(settings:TargetSettings) {
+    if(!validReplaySettings(settings)) throw Error('Check the trading cost, execution delay, cash rate and comparison.');
+    const {costBps,cashRate,delay,comparison}={...replayDefaults,...settings};
     const firstMix=forecast(dates[0]).mix;
-    const fixedGross=settings.budget/riskRate(firstMix,settings);
-    function simulate(constant:boolean) {
-      let nav=initial,peak=nav,drawdown=0,cash=initial,outside=0,totalCost=0;
+    const initialRequest=settings.budget/riskRate(firstMix,settings);
+    // Both rules see the same signal, including its stock mix. Until execution,
+    // the previous allocation (initially cash) still earns all intervening returns.
+    const signals=new Map<number,string>();
+    for(let i=0;i+delay<dates.length-1;i++){
+      if(i===0 || (settings.frequency==='Weekly'
+        ? week(dates[i])!==week(dates[i-1])
+        : dates[i].slice(0,7)!==dates[i-1].slice(0,7))) signals.set(i+delay,dates[i]);
+    }
+    function simulate(request?:number) {
+      let nav=initial,peak=nav,drawdown=0,cash=initial,outside=0,totalCost=0,cashInterest=0;
       let active=forecast(dates[0]);
       const positions=new Map<string,number>();
       const events:Decision[]=[], curve=[1], daily:number[]=[], realized:number[]=[], grossHeld:number[]=[];
       const byMonth=new Map<string,number[]>();
       for(let i=0;i<dates.length-1;i++) {
         const date=dates[i], next=dates[i+1], startNav=nav;
-        const month=date.slice(0,7);
-        const decision=i===0 || (settings.frequency==='Weekly'
-          ? week(date)!==week(dates[i-1]) : month!==dates[i-1].slice(0,7));
-        if (decision) {
-          active=forecast(date);
+        const signal=signals.get(i);
+        if (signal) {
+          active=forecast(signal);
           const {mix}=active;
           // Dated books reserve the reported uncovered share at each decision.
           // An undated snapshot keeps its uncovered dollars throughout.
           outside=history ? nav*mix.outside/mix.nav : mix.outside;
-          const allocation=sizePortfolio(mix,settings,{nav,outside,positions,costRate:.001},constant?fixedGross:undefined);
+          const allocation=sizePortfolio(mix,settings,{nav,outside,positions,costRate:costBps/10000},request);
           cash=allocation.cash;
           positions.clear();
           for(const row of allocation.positions) positions.set(row.ticker,row.value);
           totalCost+=allocation.cost;
           const {gross,turnover,cost,risk,total,beta,binding}=allocation;
-          events.push({asOf:date,effective:next,nav,gross,outside,omitted:mix.excluded,cash,turnover,cost,risk,total,beta,binding});
+          events.push({asOf:signal,executed:date,effective:next,nav,gross,outside,omitted:mix.excluded,cash,turnover,cost,risk,total,beta,binding});
         }
         const row=data!.rows[index.get(next)!];
         let excess=0,common=0;
@@ -124,6 +132,10 @@ export function createVolatilityReplay(input: ReplayInput) {
         const period=next.slice(0,7);
         if (!byMonth.has(period)) byMonth.set(period,[]);
         byMonth.get(period)!.push(pnl);
+        // Only free cash earns interest. The unpriced reserve is never lent.
+        const interest=cashRate==='French RF'?cash*row.rf:0;
+        cashInterest+=interest;
+        cash+=interest;
         nav=cash+outside+sum([...positions.values()]);
         if (!(nav>0) || !Number.isFinite(nav)) throw Error('The simulated portfolio ran out of capital.');
         peak=Math.max(peak,nav);
@@ -133,14 +145,43 @@ export function createVolatilityReplay(input: ReplayInput) {
       }
       const months=[...byMonth].flatMap(([month,pnl])=>pnl.length>=2?[{month,risk:annualRisk(pnl),sessions:pnl.length}]:[]);
       return {
-        events,curve,months,drawdown,totalCost,annualVolatility:annualRisk(daily),sharpe:historicalSharpe(dates,daily,payload),
+        events,curve,months,drawdown,totalCost,cashInterest,annualVolatility:annualRisk(daily),sharpe:historicalSharpe(dates,daily,payload),
         averageGross:average(grossHeld),averageForecast:average(events.map(e=>e.risk)),realized:annualRisk(realized),
         meanMiss:months.length?average(months.map(m=>Math.abs(m.risk-settings.budget))):null,
         constrained:events.filter(e=>e.binding.length>0).length,
       };
     }
-    const target=simulate(false), fixed=simulate(true);
-    return {dates,initial,fixedGross,settings,target,fixed,dated:!!history};
+    const target=simulate();
+    let fixedGross=initialRequest, fixed=simulate(initialRequest);
+    // Retrospective diagnostic only. Match daily starting dollars after drift,
+    // costs and caps, without feeding any of these results back into targeting.
+    const gap=()=>Math.abs(fixed.averageGross-target.averageGross);
+    if(comparison==='Average' && gap()>.005){
+      let low=0, high=initialRequest, trial=fixed;
+      function evaluate(request:number) {
+        trial=simulate(request);
+        if(Math.abs(trial.averageGross-target.averageGross)<gap()){
+          fixed=trial;
+          fixedGross=request;
+        }
+      }
+      // Once every request is constrained, further increases have no effect.
+      for(let j=0;j<32 && trial.averageGross<target.averageGross && trial.constrained<trial.events.length;j++){
+        low=high;
+        high*=2;
+        evaluate(high);
+      }
+      if(trial.averageGross>=target.averageGross){
+        for(let j=0;j<48 && gap()>.005;j++){
+          const mid=(low+high)/2;
+          evaluate(mid);
+          if(trial.averageGross<target.averageGross) low=mid;
+          else high=mid;
+        }
+      }
+    }
+    return {dates,initial,fixedGross,settings,target,fixed,dated:!!history,
+      averageMatched:comparison==='Average'?gap()<=.005:null};
   };
 }
 

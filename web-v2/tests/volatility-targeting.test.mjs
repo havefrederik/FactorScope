@@ -108,3 +108,84 @@ test('neither a missing held price nor an absent dated portfolio is silently fil
   assert.throws(()=>createVolatilityReplay(missing)(base),/holdings are missing/);
   assert.equal(targetCalendar(example()).initial,1000);
 });
+
+test('a delayed order keeps its signal and first earns a stock return after the trade close',()=>{
+  const input=example();
+  const run=createVolatilityReplay(input);
+  const settings={...base,budget:15,delay:1,costBps:0,cashRate:'French RF'};
+  const {dates,target,fixed}=run(settings);
+  const immediate=run({...settings,delay:0});
+  const first=target.events[0];
+  assert.deepEqual([first.asOf,first.executed,first.effective],dates.slice(0,3));
+  near(first.gross,immediate.target.events[0].gross);
+  for(const leg of [target,fixed]){
+    near(leg.totalCost,0);
+    near(leg.curve[1],1.0001);
+    near(leg.events[0].nav,1000.1);
+    assert.ok(leg.cashInterest>0);
+    assert.ok(leg.events.every(e=>dates.indexOf(e.executed)===dates.indexOf(e.asOf)+1&&e.effective<=dates.at(-1)));
+  }
+  const fitted=defaultRiskForecast(input.payload,[{ticker:'A',value:800},{ticker:'B',value:100},{ticker:'OUT',value:100}],dates[0]);
+  const p=sizePortfolio(riskMix([{ticker:'A',value:800},{ticker:'B',value:100},{ticker:'OUT',value:100}],fitted),settings);
+  const earned=p.positions.reduce((s,h)=>{const a=input.payload.series[h.ticker].points;return s+h.value*(a[267].close/a[266].close-1)},0);
+  near(target.curve[2]*1000,first.nav+earned+first.cash*.0001);
+  const changed=structuredClone(input);
+  changed.payload.series.A.points[266].close*=1.1;
+  changed.history.days[1].values=[0,900,100];
+  changed.payload.academicFactors.rows[266].values[1]=.3;
+  const alternative=createVolatilityReplay(changed)(settings).target;
+  assert.deepEqual(first,alternative.events[0]);
+  near(target.curve[1],alternative.curve[1]);
+  assert.notEqual(target.curve[2],alternative.curve[2]);
+});
+
+test('cash compounds only on the free balance, with the old book held through the next execution',()=>{
+  const run=createVolatilityReplay(example());
+  const config={...base,delay:5,budget:8,costBps:23};
+  const {target,dates}=run({...config,cashRate:'French RF'});
+  const delayed=run(config);
+  for(let i=1;i<=5;i++){
+    near(delayed.target.curve[i],1);
+    near(target.curve[i],1.0001**i);
+  }
+  let cash=1000,interest=0;
+  for(const date of dates.slice(0,-1)){
+    const trade=target.events.find(e=>e.executed===date);
+    if(trade){
+      near(trade.cost,.0023*trade.turnover);
+      near(trade.cash+trade.cost+trade.gross+trade.outside,trade.nav);
+      cash=trade.cash;
+    }
+    interest+=cash*.0001;
+    cash*=1.0001;
+  }
+  near(target.cashInterest,interest);
+  near(delayed.target.cashInterest,0);
+});
+
+test('only the fixed-gross comparison uses hindsight to equalize average invested dollars',()=>{
+  const run=createVolatilityReplay(example());
+  const settings={...base,budget:15,maxGross:.8,costBps:12,cashRate:'French RF',delay:2};
+  const initial=run(settings);
+  assert.equal(initial.averageMatched,null);
+  assert.ok(Math.abs(initial.target.averageGross-initial.fixed.averageGross)>.01);
+  const matched=run({...settings,comparison:'Average'});
+  assert.equal(matched.averageMatched,true);
+  assert.deepEqual(matched.target,initial.target);
+  assert.ok(Math.abs(matched.target.averageGross-matched.fixed.averageGross)<=.005);
+  assert.notEqual(initial.fixedGross,matched.fixedGross);
+  const capped=run({...settings,comparison:'Average',maxPosition:.01});
+  assert.equal(capped.averageMatched,true);
+  assert.deepEqual(capped.fixed.curve,capped.target.curve);
+  assert.equal(capped.fixed.constrained,capped.fixed.events.length);
+});
+
+test('default replay stays reproducible and invalid assumptions fail before trading',()=>{
+  const run=createVolatilityReplay(example());
+  const a=run(base),b=run({...base,costBps:10,cashRate:'Zero',delay:0,comparison:'Initial'});
+  assert.deepEqual(a.target,b.target);
+  assert.deepEqual(a.fixed,b.fixed);
+  for(const change of [{delay:-1},{delay:3},{delay:NaN},{costBps:-1},{costBps:NaN},{costBps:10000},{cashRate:'Bad'},{comparison:'Bad'}]){
+    assert.throws(()=>run({...base,...change}),/trading cost/);
+  }
+});
